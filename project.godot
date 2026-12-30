@@ -1,0 +1,51 @@
+; SHADOW INK — Full 3D Stylized Ink-Wash Action-Adventure
+; Godot 4.8-stable | Mobile (Vulkan) primary, Compatibility (GLES3/OpenGL 3.3) fallback
+config_version=5
+
+[application]
+
+config/name="SHADOW INK"
+config/description="Full 3D Stylized Ink-Wash Action-Adventure across the Nine Realms"
+config/version="1.0.0"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+
+[autoload]
+
+EventBus="*res://src/core/event_bus.gd"
+SaveManager="*res://src/core/save_manager.gd"
+LocalizationManager="*res://src/core/localization_manager.gd"
+ProceduralAudio="*res://src/core/procedural_audio.gd"
+HapticsManager="*res://src/core/haptics_manager.gd"
+QualityManager="*res://src/core/quality_manager.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[layer_names]
+
+3d_physics/layer_1="Terrain"
+3d_physics/layer_2="Player"
+3d_physics/layer_3="InkConstruct"
+3d_physics/layer_4="EnemiesBosses"
+3d_physics/layer_5="AnchorsInteractables"
+3d_physics/layer_6="ProjectilesHazards"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/use_nearest_mipmap_filter=false
+anti_aliasing/quality/msaa_3d=0
+environment/defaults/default_clear_color=Color(0.933333, 0.905882, 0.839216, 1)
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
