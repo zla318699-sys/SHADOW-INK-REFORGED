@@ -1,0 +1,91 @@
+=== TEST 1: nine_realms_and_save_test.gd ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== SHADOW INK: nine_realms_and_save_test ===
+[PASS] RealmRegistry defines all 9 canonical realms
+[PASS] Realm 'teravin' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Realm 'teravin' provides chasm bridge anchor pairs
+[PASS] Side quest 'sq_teravin_bells' completes and persists in SaveManager
+[PASS] Guardian 'arvan' healed in 'teravin' & recorded in SaveManager
+[PASS] Realm 'drazora' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Realm 'drazora' provides chasm bridge anchor pairs
+[PASS] Side quest 'sq_drazora_pavilion' completes and persists in SaveManager
+[PASS] Guardian 'valzar' healed in 'drazora' & recorded in SaveManager
+[PASS] Realm 'noxil' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_noxil_mirrors' completes and persists in SaveManager
+[PASS] Guardian 'nothir' healed in 'noxil' & recorded in SaveManager
+[PASS] Realm 'silora' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_silora_reeds' completes and persists in SaveManager
+[PASS] Guardian 'ilarion' healed in 'silora' & recorded in SaveManager
+[PASS] Realm 'ignar' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_ignar_kilns' completes and persists in SaveManager
+[PASS] Guardian 'kalith' healed in 'ignar' & recorded in SaveManager
+[PASS] Realm 'blovin' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_blovin_cairns' completes and persists in SaveManager
+[PASS] Guardian 'morvan' healed in 'blovin' & recorded in SaveManager
+[PASS] Realm 'anivora' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_anivora_shrines' completes and persists in SaveManager
+[PASS] Guardian 'anivora_warden' healed in 'anivora' & recorded in SaveManager
+[PASS] Realm 'mekavor' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Realm 'mekavor' provides chasm bridge anchor pairs
+[PASS] Side quest 'sq_mekavor_rings' completes and persists in SaveManager
+[PASS] Guardian 'arkos' healed in 'mekavor' & recorded in SaveManager
+[PASS] Realm 'nihilor' streams cleanly (strictly 1 loaded realm, boss & portal present)
+[PASS] Side quest 'sq_nihilor_echoes' completes and persists in SaveManager
+[PASS] Reloading healed Teravin spawns serene healed Guardian state
+[PASS] Nihilor Stage 1: 14-bone Ink Dragon erasure & defeat verified
+[PASS] Nihilor Stage 2: Final Bridge permanently sacrifices Shadow (shadow_lost=true) & builds Layer-4 bridge
+[PASS] Nihilor Stage 3: Unmasked Teacher defeat emits game_victory_reached & completes all 9 realms
+[PASS] WorldStreamer cleanly unloads realm with zero leftover children
+[PASS] Atomic save #1 succeeds with SHA-256 wrapper
+[PASS] Atomic save #2 writes .bak backup snapshot cleanly
+[PASS] SaveManager.load_game restores healed realms, memories, and shadow_lost state
+ERROR: Parse JSON failed. Error at line 0: Expected key
+   at: parse_string (core/io/json.cpp:601)
+   GDScript backtrace (most recent call first):
+       [0] _try_read_valid_save (res://src/core/save_manager.gd:325)
+       [1] load_game (res://src/core/save_manager.gd:142)
+       [2] _run_all_tests (res://tests/nine_realms_and_save_test.gd:220)
+       [3] _step_process (res://tests/nine_realms_and_save_test.gd:57)
+[PASS] Corrupted primary save JSON automatically recovers from .bak
+[PASS] SHA-256 tampered primary save automatically recovers from .bak
+=== SUMMARY: PASS=40 FAIL=0 ===
+TEST1_EXIT=0
+
+=== TEST 2: vertical_slice_and_systems_test.gd ===
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== SHADOW INK: vertical_slice_and_systems_test ===
+[PASS] Arabic NotoSansArabic font loaded as FontFile
+[PASS] Arabic font supports glyph 0x0639 ('ع')
+[PASS] Arabic font supports 'ظ' and 'ح'
+[PASS] LocalizationManager.apply_rtl sets RTL text & layout direction in Arabic
+[PASS] Canonical Arabic realm name تيراڤين resolves
+[PASS] ProceduralAudio generates >=14 zero-music SFX/ambient WAV streams
+[PASS] All procedural AudioStreamWAV buffers are non-empty 22050 Hz PCM
+[PASS] Realm ambient switches cleanly (noxil=rain_loop, silora=water_loop)
+[PASS] HapticsManager triggers 35ms parry, enforces cooldown, respects disable flag
+[PASS] QualityManager applies Low/Medium presets cleanly
+[PASS] Warrior movement & auto-sprint speed scaling verified
+[PASS] Warrior jump lifts off ground and lands cleanly
+[PASS] Dodge activates i-frames and negates incoming hit
+[PASS] Timed parry blocks damage, emits parry_succeeded, staggers attacker, opens counter window
+[PASS] Attacking during counter window fires parry_counter
+[PASS] Light combo chain and Heavy Cleave emit slash_hit_window
+[PASS] Warrior GLB Skeleton3D loaded with 23 bones incl. Forearm.R
+[PASS] TouchInkCaster simplifies & caps stroke samples
+[PASS] Too-short ink stroke rejected
+[PASS] Stroke inside forbidden zone rejected
+[PASS] Touch ink stroke snaps to chasm anchor pair & stabilizes solid Ink Bridge
+[PASS] Ink Barrier spawns clear of player capsule (non-entrapment)
+[PASS] Layer 4 Ink Barrier intercepts Gale Archer projectile
+[PASS] Ink construct expiry/clear cleanly removes StaticBody3D collision from tree
+[PASS] Seal Guard frontal shield broken by Heavy Cleave
+[PASS] Arvan heals on defeat and awards barrier_parry
+[PASS] Valzar heals on defeat and awards extended_bridge
+[PASS] Nothir obelisk suppresses Shadow & shattering restores Shadow + heals Nothir
+[PASS] Ilarion razor squall hits exposed warrior & is blocked by Ink Barrier cover
+[PASS] 3D DragonRig has 14 bones and drives all 5 animation poses + dissolve
+[PASS] InkVfxPool spawns all 4 VFX effects from bounded pre-allocated pools
+=== SUMMARY: PASS=31 FAIL=0 ===
+TEST2_EXIT=0

@@ -1,0 +1,165 @@
+{
+  "baseline_commit": "ae0529ce951a0f72d18762f5f16ae0e432103f03",
+  "measured_on": "2026-12-30",
+  "environment": "Ubuntu 24.04.5 LTS Cloud VM (Xvfb 1280x720, Mesa llvmpipe CPU software rendering)",
+  "warning": "Mesa llvmpipe CPU software rendering on Cloud VM — NOT evidence of Windows ~7GB RAM iGPU or real Android device performance.",
+  "historical_windows_vulkan_fps_from_screenshots": {
+    "02_teravin_hud": 14,
+    "03_ink_bridge_barrier": 6,
+    "04_arvan_boss": 5,
+    "05_nihilor_dragon": 11
+  },
+  "unit_tests_summary": {
+    "nine_realms_and_save_test": {
+      "pass": 40,
+      "fail": 0,
+      "exit": 0
+    },
+    "vertical_slice_and_systems_test": {
+      "pass": 31,
+      "fail": 0,
+      "exit": 0
+    }
+  },
+  "import_summary": {
+    "exit": 0,
+    "errors": 0,
+    "warnings": 0
+  },
+  "runs": {
+    "opengl3_gl_compatibility": {
+      "driver_label": "opengl3_gl_compat",
+      "godot_version": "4.8-stable (official)",
+      "preset": "High",
+      "rendering_method": "mobile",
+      "resolution": "1280x720",
+      "scenes": {
+        "01_main_menu": {
+          "avg_fps_llvmpipe": 21.76,
+          "avg_frame_ms_llvmpipe": 45.95,
+          "draw_calls": 19,
+          "objects": 192,
+          "primitives": 2514,
+          "static_ram_mb": 71.4,
+          "time_physics_ms": 0.4,
+          "time_process_ms": 530.81,
+          "video_mem_mb": 20.32
+        },
+        "02_teravin_hud": {
+          "avg_fps_llvmpipe": 3.38,
+          "avg_frame_ms_llvmpipe": 296.1,
+          "draw_calls": 250,
+          "objects": 406,
+          "primitives": 118044,
+          "static_ram_mb": 74.19,
+          "time_physics_ms": 6.7,
+          "time_process_ms": 362.74,
+          "video_mem_mb": 28.74
+        },
+        "03_ink_bridge_barrier": {
+          "avg_fps_llvmpipe": 3.85,
+          "avg_frame_ms_llvmpipe": 259.6,
+          "draw_calls": 273,
+          "objects": 443,
+          "primitives": 130358,
+          "static_ram_mb": 74.27,
+          "time_physics_ms": 6.04,
+          "time_process_ms": 277.44,
+          "video_mem_mb": 28.79
+        },
+        "04_arvan_boss": {
+          "avg_fps_llvmpipe": 4.51,
+          "avg_frame_ms_llvmpipe": 221.52,
+          "draw_calls": 191,
+          "objects": 335,
+          "primitives": 38264,
+          "static_ram_mb": 74.38,
+          "time_physics_ms": 4.5,
+          "time_process_ms": 218.01,
+          "video_mem_mb": 28.83
+        },
+        "05_nihilor_dragon": {
+          "avg_fps_llvmpipe": 4.31,
+          "avg_frame_ms_llvmpipe": 231.89,
+          "draw_calls": 210,
+          "objects": 353,
+          "primitives": 65355,
+          "static_ram_mb": 74.44,
+          "time_physics_ms": 6.0,
+          "time_process_ms": 241.85,
+          "video_mem_mb": 29.23
+        }
+      },
+      "video_adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+      "video_vendor": "Mesa",
+      "warning": "Mesa llvmpipe CPU software rendering on Cloud VM — NOT evidence of Windows ~7GB RAM iGPU or real Android device performance."
+    },
+    "vulkan_mobile": {
+      "driver_label": "vulkan_mobile",
+      "godot_version": "4.8-stable (official)",
+      "preset": "High",
+      "rendering_method": "mobile",
+      "resolution": "1280x720",
+      "scenes": {
+        "01_main_menu": {
+          "avg_fps_llvmpipe": 14.75,
+          "avg_frame_ms_llvmpipe": 67.78,
+          "draw_calls": 19,
+          "objects": 192,
+          "primitives": 2514,
+          "static_ram_mb": 78.49,
+          "time_physics_ms": 0.71,
+          "time_process_ms": 141.65,
+          "video_mem_mb": 37.28
+        },
+        "02_teravin_hud": {
+          "avg_fps_llvmpipe": 1.48,
+          "avg_frame_ms_llvmpipe": 674.21,
+          "draw_calls": 185,
+          "objects": 341,
+          "primitives": 118044,
+          "static_ram_mb": 82.32,
+          "time_physics_ms": 1.06,
+          "time_process_ms": 253.07,
+          "video_mem_mb": 92.58
+        },
+        "03_ink_bridge_barrier": {
+          "avg_fps_llvmpipe": 3.54,
+          "avg_frame_ms_llvmpipe": 282.64,
+          "draw_calls": 191,
+          "objects": 361,
+          "primitives": 130358,
+          "static_ram_mb": 82.44,
+          "time_physics_ms": 3.98,
+          "time_process_ms": 260.2,
+          "video_mem_mb": 94.41
+        },
+        "04_arvan_boss": {
+          "avg_fps_llvmpipe": 4.51,
+          "avg_frame_ms_llvmpipe": 221.62,
+          "draw_calls": 142,
+          "objects": 286,
+          "primitives": 38264,
+          "static_ram_mb": 82.57,
+          "time_physics_ms": 5.85,
+          "time_process_ms": 275.4,
+          "video_mem_mb": 94.42
+        },
+        "05_nihilor_dragon": {
+          "avg_fps_llvmpipe": 2.39,
+          "avg_frame_ms_llvmpipe": 418.53,
+          "draw_calls": 161,
+          "objects": 304,
+          "primitives": 65355,
+          "static_ram_mb": 82.61,
+          "time_physics_ms": 2.79,
+          "time_process_ms": 143.69,
+          "video_mem_mb": 94.87
+        }
+      },
+      "video_adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+      "video_vendor": "Unknown",
+      "warning": "Mesa llvmpipe CPU software rendering on Cloud VM — NOT evidence of Windows ~7GB RAM iGPU or real Android device performance."
+    }
+  }
+}
