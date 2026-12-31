@@ -631,14 +631,9 @@ func spawn_projectile(origin: Vector3, direction: Vector3, speed: float, damage:
 	proj_area.add_child(shape_node)
 
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	var bolt_mesh: CylinderMesh = CylinderMesh.new()
-	bolt_mesh.top_radius = 0.02
-	bolt_mesh.bottom_radius = 0.14
-	bolt_mesh.height = 0.78
-	bolt_mesh.radial_segments = 6
-	mesh_inst.mesh = bolt_mesh
-	mesh_inst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	var bolt_mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
+	mesh_inst.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(0.95, 0.34)
+	mesh_inst.rotation_degrees = Vector3(0.0, 0.0, 12.0)
+	var bolt_mat: ShaderMaterial = InkMeshBuilder.make_brush_slash_material(0, Color("#5e7a6b") if archetype_id == "wind_sentinel" else Color("#b8332a"), 0.90, 1.0, 0.0)
 	mesh_inst.material_override = bolt_mat
 	proj_area.add_child(mesh_inst)
 
@@ -860,17 +855,15 @@ func _build_sculpted_visuals() -> void:
 	# Archetype-specific sculpted Sumi-e detail accents
 	_build_archetype_accents(h, sw)
 
-	# Crimson telegraph ring at ground level (high visibility before every attack)
+	# Refined thin calligraphic ground brush-stroke telegraph ring (<=0.07m)
 	_telegraph_ring = MeshInstance3D.new()
 	_telegraph_ring.name = "TelegraphRing"
-	var t_torus: TorusMesh = TorusMesh.new()
-	t_torus.inner_radius = 0.85
-	t_torus.outer_radius = 1.15
-	t_torus.rings = 16
-	t_torus.ring_segments = 8
-	_telegraph_ring.mesh = t_torus
-	_telegraph_ring.position = Vector3(0.0, 0.08, 0.0)
-	_telegraph_mat = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
+	_telegraph_ring.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.92, 0.99, 24)
+	_telegraph_ring.position = Vector3(0.0, 0.05, 0.0)
+	_telegraph_mat = InkMeshBuilder.make_seal_material(Color("#b8332a")).duplicate() as StandardMaterial3D
+	_telegraph_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_telegraph_mat.albedo_color = Color(0.722, 0.200, 0.165, 0.58)
+	_telegraph_mat.emission_energy_multiplier = 0.42
 	_telegraph_ring.material_override = _telegraph_mat
 	_telegraph_ring.visible = false
 	_visual_root.add_child(_telegraph_ring)
@@ -878,70 +871,73 @@ func _build_sculpted_visuals() -> void:
 	# Stagger vulnerability ring (clear parry-counter window)
 	_stagger_ring = MeshInstance3D.new()
 	_stagger_ring.name = "StaggerRing"
-	var s_torus: TorusMesh = TorusMesh.new()
-	s_torus.inner_radius = 0.72
-	s_torus.outer_radius = 0.92
-	s_torus.rings = 16
-	s_torus.ring_segments = 8
-	_stagger_ring.mesh = s_torus
-	_stagger_ring.position = Vector3(0.0, h * 0.65, 0.0)
-	_stagger_mat = InkMeshBuilder.make_seal_material(Color("#e6a84c")).duplicate() as StandardMaterial3D
+	_stagger_ring.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.78, 0.85, 20)
+	_stagger_ring.position = Vector3(0.0, h * 0.68, 0.0)
+	_stagger_mat = InkMeshBuilder.make_seal_material(Color("#d9b468")).duplicate() as StandardMaterial3D
+	_stagger_mat.emission_energy_multiplier = 0.55
 	_stagger_ring.material_override = _stagger_mat
 	_stagger_ring.visible = false
 	_visual_root.add_child(_stagger_ring)
 
 
 func _build_archetype_accents(h: float, sw: float) -> void:
-	var seal_mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
+	var seal_mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(Color("#b8332a")).duplicate() as StandardMaterial3D
+	seal_mat.emission_energy_multiplier = 0.40
+	var jade_halo_mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(Color("#5e7a6b")).duplicate() as StandardMaterial3D
+	jade_halo_mat.emission_energy_multiplier = 0.30
 	match archetype_id:
-		"seal_guard":
+		"seal_guard", "broken_guardian":
 			_shield_mesh = MeshInstance3D.new()
 			_shield_mesh.name = "SealCrest"
 			var crest: CylinderMesh = CylinderMesh.new()
-			crest.top_radius = 0.32
-			crest.bottom_radius = 0.24
+			crest.top_radius = 0.28
+			crest.bottom_radius = 0.20
 			crest.height = 0.08
 			crest.radial_segments = 8
 			_shield_mesh.mesh = crest
 			_shield_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-			_shield_mesh.position = Vector3(-sw * 0.65, h * 0.56, -0.42)
+			_shield_mesh.position = Vector3(-sw * 0.62, h * 0.56, -0.40)
 			_shield_mesh.material_override = seal_mat
 			_visual_root.add_child(_shield_mesh)
-		"gale_archer":
+		"gale_archer", "wind_sentinel":
 			var bow_arc: MeshInstance3D = MeshInstance3D.new()
-			bow_arc.name = "WindBowArc"
-			var bow_mesh: TorusMesh = TorusMesh.new()
-			bow_mesh.inner_radius = 0.42
-			bow_mesh.outer_radius = 0.49
-			bow_mesh.rings = 12
-			bow_mesh.ring_segments = 6
-			bow_arc.mesh = bow_mesh
-			bow_arc.scale = Vector3(0.35, 1.0, 0.6)
-			bow_arc.position = Vector3(sw * 0.62, h * 0.58, -0.28)
+			bow_arc.name = "WindBladeArc"
+			bow_arc.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(1.15, 0.26)
+			bow_arc.position = Vector3(sw * 0.58, h * 0.58, -0.26)
+			bow_arc.rotation_degrees = Vector3(0.0, 0.0, 78.0)
 			bow_arc.material_override = _body_mat
 			_visual_root.add_child(bow_arc)
-		"eclipse_wisp":
+		"eclipse_wisp", "corrupted_spirit":
 			var halo: MeshInstance3D = MeshInstance3D.new()
-			halo.name = "EclipseHalo"
-			var h_torus: TorusMesh = TorusMesh.new()
-			h_torus.inner_radius = 0.52
-			h_torus.outer_radius = 0.60
-			h_torus.rings = 14
-			h_torus.ring_segments = 6
-			halo.mesh = h_torus
-			halo.rotation_degrees = Vector3(72.0, 0.0, 0.0)
-			halo.position = Vector3(0.0, h * 0.72, 0.0)
-			halo.material_override = seal_mat
+			halo.name = "SpiritBrushHalo"
+			halo.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.42, 0.46, 20)
+			halo.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+			halo.position = Vector3(0.0, 0.14, 0.0)
+			halo.material_override = jade_halo_mat
 			_visual_root.add_child(halo)
+		"ancient_beast":
+			_visual_root.scale = Vector3(1.22, 0.90, 1.32)
+			var ridge: MeshInstance3D = MeshInstance3D.new()
+			ridge.name = "BeastHornRidge"
+			ridge.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(1.35, 0.32)
+			ridge.position = Vector3(0.0, h * 0.85, 0.12)
+			ridge.rotation_degrees = Vector3(25.0, 90.0, 0.0)
+			ridge.material_override = seal_mat
+			_visual_root.add_child(ridge)
+		"hollow_warrior":
+			var scarf: MeshInstance3D = MeshInstance3D.new()
+			scarf.name = "HollowTatter"
+			scarf.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(0.85, 0.20)
+			scarf.position = Vector3(0.0, h * 0.68, 0.32)
+			scarf.rotation_degrees = Vector3(75.0, 0.0, 90.0)
+			scarf.material_override = _body_mat
+			_visual_root.add_child(scarf)
 		_:
-			# ink_stalker twin crimson sash ribbons
 			var crest_stalker: MeshInstance3D = MeshInstance3D.new()
 			crest_stalker.name = "StalkerSash"
-			var prism: PrismMesh = PrismMesh.new()
-			prism.size = Vector3(0.24, 0.55, 0.08)
-			crest_stalker.mesh = prism
-			crest_stalker.position = Vector3(0.0, h * 0.64, 0.25)
-			crest_stalker.rotation_degrees = Vector3(18.0, 0.0, 0.0)
+			crest_stalker.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(0.76, 0.18)
+			crest_stalker.position = Vector3(0.0, h * 0.64, 0.28)
+			crest_stalker.rotation_degrees = Vector3(68.0, 0.0, 90.0)
 			crest_stalker.material_override = seal_mat
 			_visual_root.add_child(crest_stalker)
 

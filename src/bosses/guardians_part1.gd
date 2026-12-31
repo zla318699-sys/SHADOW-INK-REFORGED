@@ -49,6 +49,8 @@ class ArvanBoss extends BossBase:
 	var _fired_phase_shot: bool = false
 	var _lunge_hit_done: bool = false
 	var _second_beat_done: bool = false
+	var _gale_ribbon_node: MeshInstance3D = null
+	var _talisman_group: Node3D = null
 
 	func _configure_boss_profile() -> void:
 		boss_id = "arvan"
@@ -56,35 +58,100 @@ class ArvanBoss extends BossBase:
 		display_name_en = "Arvan, Guardian of Wind"
 		realm_id = "teravin"
 		unlocked_ability = "barrier_parry"
-		max_hp = 260.0
+		supports_three_phases = true
+		max_hp = 270.0
 		move_speed = 5.0
 		preferred_range = 6.2
-		stagger_max = 80.0
-		mesh_height = 2.35
-		mesh_shoulder_width = 0.78
+		stagger_max = 82.0
+		mesh_height = 2.75
+		mesh_shoulder_width = 0.92
 		mesh_horned = true
 		mesh_has_shield = false
 		mesh_has_staff = true
-		corrupt_wash_color = Color("#3c4b52")
-		corrupt_accent_color = Color("#61757c")
-		healed_wash_color = Color("#6d8f86")
-		healed_accent_color = Color("#c8dcd4")
+		# Strictly diluted slate/jade/parchment — ZERO #0D0D0F!
+		corrupt_wash_color = Color("#3a3f45")
+		corrupt_accent_color = Color("#5e7a6b")
+		healed_wash_color = Color("#6f9387")
+		healed_accent_color = Color("#cfe0d6")
 
 	func _build_custom_boss_meshes(visual_parent: Node3D) -> void:
-		var scroll_ring: MeshInstance3D = MeshInstance3D.new()
-		scroll_ring.name = "WindScrollAura"
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = 1.05
-		torus.outer_radius = 1.14
-		torus.rings = 18
-		torus.ring_segments = 6
-		scroll_ring.mesh = torus
-		scroll_ring.position = Vector3(0.0, mesh_height * 0.62, 0.25)
-		scroll_ring.rotation_degrees = Vector3(78.0, 0.0, 0.0)
-		scroll_ring.material_override = _body_mat
-		visual_parent.add_child(scroll_ring)
+		# 1. Seven floating tattered vermilion cloth talisman ribbons (replaces crude yellow disc!)
+		_talisman_group = Node3D.new()
+		_talisman_group.name = "ArvanTalismanHalo"
+		_talisman_group.position = Vector3(0.0, mesh_height * 0.78, 0.42)
+		visual_parent.add_child(_talisman_group)
+
+		var tal_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#b8332a"), Color("#efe6d5"), Color("#efe6d5"), 110.0, 2.0, 0.36, true)
+		var st_t := SurfaceTool.new()
+		st_t.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i: int in range(7):
+			var frac: float = (float(i) / 6.0) - 0.5
+			var ang: float = frac * deg_to_rad(132.0)
+			var rx: float = sin(ang) * 1.18
+			var ry: float = cos(ang) * 0.88 - 0.25
+			var hw: float = 0.085
+			var lh: float = 0.68 + (1.0 - absf(frac) * 1.4) * 0.28
+			var c_top := Color(0.15, 0.0, 0.90, 1.0)
+			var c_bot := Color(1.0, 0.0, 0.65, 1.0)
+			var b := Basis(Vector3.FORWARD, -ang * 0.85)
+			var p0 := Vector3(rx, ry, 0.0) + b * Vector3(-hw, 0.0, 0.0)
+			var p1 := Vector3(rx, ry, 0.0) + b * Vector3(hw, 0.0, 0.0)
+			var p2 := Vector3(rx, ry, 0.0) + b * Vector3(hw * 0.72, -lh, 0.04)
+			var p3 := Vector3(rx, ry, 0.0) + b * Vector3(-hw * 0.86, -lh + 0.08, -0.02)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(0.0, 0.0)); st_t.add_vertex(p0)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(1.0, 0.0)); st_t.add_vertex(p1)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(1.0, 1.0)); st_t.add_vertex(p2)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(0.0, 0.0)); st_t.add_vertex(p0)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(1.0, 1.0)); st_t.add_vertex(p2)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(0.0, 1.0)); st_t.add_vertex(p3)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(1.0, 0.0)); st_t.add_vertex(p1)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(0.0, 0.0)); st_t.add_vertex(p0)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(0.0, 1.0)); st_t.add_vertex(p3)
+			st_t.set_color(c_top); st_t.set_uv(Vector2(1.0, 0.0)); st_t.add_vertex(p1)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(0.0, 1.0)); st_t.add_vertex(p3)
+			st_t.set_color(c_bot); st_t.set_uv(Vector2(1.0, 1.0)); st_t.add_vertex(p2)
+		st_t.generate_normals()
+		var tal_mi := MeshInstance3D.new()
+		tal_mi.name = "SevenClothTalismans"
+		tal_mi.mesh = st_t.commit()
+		tal_mi.material_override = tal_mat
+		_talisman_group.add_child(tal_mi)
+
+		# 2. Swirling oxidized-jade gale brush ribbons (scrolling fei-bai VFX!)
+		var gale_mat: ShaderMaterial = InkMeshBuilder.make_brush_slash_material(1, Color("#5e7a6b"), 0.72, 1.0, 0.06, 0.95)
+		_gale_ribbon_node = MeshInstance3D.new()
+		_gale_ribbon_node.name = "ArvanGaleRibbons"
+		_gale_ribbon_node.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(1.22, 1.98, 22)
+		_gale_ribbon_node.position = Vector3(0.0, mesh_height * 0.44, 0.0)
+		_gale_ribbon_node.rotation_degrees = Vector3(14.0, 0.0, -10.0)
+		_gale_ribbon_node.material_override = gale_mat
+		visual_parent.add_child(_gale_ribbon_node)
+
+		# 3. Sculpted 3.4m Wind-Bell Glaive accent hanging beneath shoulder bell
+		var glaive := MeshInstance3D.new()
+		glaive.name = "WindBellGlaive"
+		glaive.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(1.75, 0.38)
+		glaive.position = Vector3(0.76, mesh_height * 0.62, -0.72)
+		glaive.rotation_degrees = Vector3(16.0, 82.0, 22.0)
+		glaive.material_override = InkMeshBuilder.make_env_material(Color("#5e7a6b"), Color("#3a3f45"), Color("#efe6d5"), 100.0, 1.0)
+		visual_parent.add_child(glaive)
+
+	func _on_boss_physics_tick(dt: float) -> void:
+		if _gale_ribbon_node != null and is_instance_valid(_gale_ribbon_node):
+			_gale_ribbon_node.visible = not _healed
+			_gale_ribbon_node.rotate_y(dt * (2.6 if phase >= 3 else (1.8 if phase == 2 else 1.2)))
+		if _talisman_group != null and is_instance_valid(_talisman_group):
+			_talisman_group.visible = not _healed
 
 	func _select_next_pattern() -> Dictionary:
+		if phase >= 3:
+			match _pattern_index % 3:
+				0:
+					return {"name": "tempest_dive", "telegraph": 0.66, "duration": 0.68, "recover": 1.15}
+				1:
+					return {"name": "cyclone_sweep", "telegraph": 0.68, "duration": 0.92, "recover": 1.10}
+				_:
+					return {"name": "wind_scroll_fan", "telegraph": 0.62, "duration": 0.52, "recover": 0.95}
 		var mod: int = _pattern_index % (3 if phase >= 2 else 2)
 		match mod:
 			0:
@@ -95,10 +162,10 @@ class ArvanBoss extends BossBase:
 				return {"name": "cyclone_sweep", "telegraph": 0.75, "duration": 0.95, "recover": 1.15}
 
 	func _on_pattern_telegraph(pattern_name: String) -> void:
-		if pattern_name == "gale_lunge" or pattern_name == "cyclone_sweep":
-			_spawn_telegraph_indicator(_self_pos(), 1.1, 0.72, true, 9.0, _locked_dir)
+		if pattern_name == "gale_lunge" or pattern_name == "cyclone_sweep" or pattern_name == "tempest_dive":
+			_spawn_telegraph_indicator(_self_pos(), 1.15, 0.72, true, 10.0, _locked_dir)
 		else:
-			_spawn_telegraph_indicator(_self_pos(), 2.2, 0.68, false)
+			_spawn_telegraph_indicator(_self_pos(), 2.3, 0.68, false)
 
 	func _on_pattern_start(_pattern_name: String) -> void:
 		_fired_phase_shot = false
@@ -106,14 +173,15 @@ class ArvanBoss extends BossBase:
 		_second_beat_done = false
 
 	func fire_wind_fan(bolt_count: int = 3) -> void:
-		var origin: Vector3 = _self_pos() + Vector3(0.0, 1.35, 0.0) + _locked_dir * 0.9
-		var spread_deg: float = 34.0 if bolt_count <= 3 else 52.0
+		var origin: Vector3 = _self_pos() + Vector3(0.0, 1.48, 0.0) + _locked_dir * 0.95
+		var spread_deg: float = 34.0 if bolt_count <= 3 else 54.0
 		var half: float = spread_deg * 0.5
 		for idx: int in range(bolt_count):
 			var frac: float = float(idx) / float(maxi(1, bolt_count - 1))
 			var angle_rad: float = deg_to_rad(-half + spread_deg * frac)
 			var shot_dir: Vector3 = _locked_dir.rotated(Vector3.UP, angle_rad)
-			_spawn_boss_projectile(origin, shot_dir, 16.0, 13.0, 0.34, Color("#b73e29"), 3.4, true)
+			var tint: Color = Color("#b8332a") if (idx == bolt_count / 2) else Color("#5e7a6b")
+			_spawn_boss_projectile(origin, shot_dir, 16.5, 13.0, 0.36, tint, 3.4, true)
 		_emit_bus(&"sfx_requested", ["brush_draw", origin])
 		arena_hazard_spawned.emit({
 			"type": "wind_scroll_fan",
@@ -133,7 +201,6 @@ class ArvanBoss extends BossBase:
 				if progress < 0.72:
 					velocity.x = _locked_dir.x * 14.5
 					velocity.z = _locked_dir.z * 14.5
-					# Ink Barrier stops Arvan's gale lunge cold!
 					if _has_cover_between(_self_pos(), _self_pos() + _locked_dir * 1.45, LAYER_INK_CONSTRUCT):
 						velocity = Vector3.ZERO
 						_knockback_vel = -_locked_dir * 5.0
@@ -142,7 +209,7 @@ class ArvanBoss extends BossBase:
 						_enter_state(BossState.STAGGERED)
 						return
 					if not _lunge_hit_done:
-						if _deal_melee_strike(_self_pos(), _locked_dir, 3.1, 65.0, 16.0, 6.5, false, true):
+						if _deal_melee_strike(_self_pos(), _locked_dir, 3.2, 65.0, 16.0, 6.5, false, true):
 							_lunge_hit_done = true
 				else:
 					velocity.x *= 0.6
@@ -152,6 +219,7 @@ class ArvanBoss extends BossBase:
 				if not _fired_phase_shot and progress >= 0.18:
 					_fired_phase_shot = true
 					fire_wind_fan(5)
+					_spawn_expanding_ring(_self_pos(), 1.2, 9.5, 9.0, 11.0, 0.8, Color("#5e7a6b"), false)
 				if progress >= 0.55 and progress < 0.92:
 					if not _second_beat_done:
 						_second_beat_done = true
@@ -165,8 +233,27 @@ class ArvanBoss extends BossBase:
 						_enter_state(BossState.STAGGERED)
 						return
 					if not _lunge_hit_done:
-						if _deal_melee_strike(_self_pos(), _locked_dir, 3.2, 70.0, 17.0, 7.0, false, true):
+						if _deal_melee_strike(_self_pos(), _locked_dir, 3.3, 70.0, 17.0, 7.0, false, true):
 							_lunge_hit_done = true
+
+			"tempest_dive":
+				if progress < 0.62:
+					velocity.x = _locked_dir.x * 16.0
+					velocity.z = _locked_dir.z * 16.0
+					if _has_cover_between(_self_pos(), _self_pos() + _locked_dir * 1.5, LAYER_INK_CONSTRUCT):
+						velocity = Vector3.ZERO
+						_knockback_vel = -_locked_dir * 5.5
+						_lunge_hit_done = true
+						_emit_bus(&"sfx_requested", ["ink_solidify", _self_pos()])
+						_enter_state(BossState.STAGGERED)
+						return
+					if not _lunge_hit_done:
+						if _deal_melee_strike(_self_pos(), _locked_dir, 3.4, 72.0, 18.0, 7.5, false, true):
+							_lunge_hit_done = true
+				elif not _fired_phase_shot:
+					_fired_phase_shot = true
+					velocity = Vector3.ZERO
+					fire_wind_fan(5)
 
 
 ## ============================================================================

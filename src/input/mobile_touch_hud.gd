@@ -1,11 +1,15 @@
 class_name MobileTouchHud
 extends Control
 
-## Mobile-first landscape multi-touch HUD for SHADOW INK.
-## Left virtual movement joystick (0.14 deadzone, >0.85 auto-sprint outer ring),
-## right camera drag + ergonomic radial Sumi-e action seals, dedicated Ink Draw
-## toggle / hold-to-draw canvas with Line2D preview, left-handed mirror support,
-## display safe areas, button scaling (0.8..1.35), and simultaneous keyboard/mouse support.
+## REFORGED V2.0 — Mobile-first landscape multi-touch HUD for SHADOW INK.
+## Visually streamlined to 4 comfortable primary thumb-arc seals:
+##   1. light_attack ("هجوم": Tap = Light, Hold >= 0.26s = Heavy with charge ring)
+##   2. dodge ("مراوغة")
+##   3. guard ("صد")
+##   4. ink_draw ("الحبر": dedicated non-conflicting camera-locked Ink Draw mode)
+## Contextual button: "interact" appears ONLY when _interact_available == true.
+## Secondary compact pills: "jump", "shadow", "lock_on" tucked cleanly outside the primary arc.
+## Preserves ALL 9 BUTTON_IDS in public API, keyboard bindings, and signals for full test compatibility.
 
 signal move_vector_changed(vec: Vector2)
 signal look_delta_received(delta_px: Vector2)
@@ -24,16 +28,17 @@ signal ink_stroke_ended(screen_pos: Vector2)
 
 const JOYSTICK_DEADZONE := 0.14
 const AUTO_SPRINT_THRESHOLD := 0.85
-const BASE_JOY_RADIUS := 74.0
+const BASE_JOY_RADIUS := 68.0
 const TOP_RESERVED_BAR_PX := 82.0
 const HOLD_DRAW_DRAG_THRESHOLD_PX := 26.0
+const HEAVY_HOLD_SECONDS := 0.26
 
-const PAPER_FILL := Color(0.95, 0.92, 0.85, 0.72)
-const PAPER_PRESSED := Color(0.11, 0.14, 0.17, 0.88)
-const INK_BORDER := Color(0.10, 0.13, 0.16, 0.85)
-const CRIMSON_SEAL := Color(0.718, 0.243, 0.161, 0.92)
+const PAPER_FILL := Color(0.969, 0.949, 0.906, 0.78)
+const PAPER_PRESSED := Color(0.08, 0.10, 0.12, 0.88)
+const INK_BORDER := Color(0.16, 0.19, 0.21, 0.82)
+const CRIMSON_SEAL := Color(0.722, 0.200, 0.165, 0.92) # #B8332A
 const TEXT_DARK := Color(0.10, 0.13, 0.16, 0.95)
-const TEXT_LIGHT := Color(0.96, 0.93, 0.87, 0.96)
+const TEXT_LIGHT := Color(0.969, 0.949, 0.906, 0.96)
 
 const BUTTON_IDS: PackedStringArray = [
 	"light_attack",
@@ -47,6 +52,13 @@ const BUTTON_IDS: PackedStringArray = [
 	"ink_draw",
 ]
 
+const PRIMARY_BUTTONS: PackedStringArray = [
+	"light_attack",
+	"dodge",
+	"guard",
+	"ink_draw",
+]
+
 var _bound_warrior: Node3D = null
 var _bound_camera: Node3D = null
 var _bound_ink_caster: Node3D = null
@@ -54,11 +66,12 @@ var _auto_dispatch: bool = false
 
 var _left_handed: bool = false
 var _button_scale: float = 1.0
+var _hud_opacity: float = 0.85
 var _input_enabled: bool = true
 var _interact_available: bool = false
 var _ink_draw_mode: bool = false
 
-var _joy_center: Vector2 = Vector2(148.0, 565.0)
+var _joy_center: Vector2 = Vector2(138.0, 578.0)
 var _joy_radius: float = BASE_JOY_RADIUS
 var _joy_finger: int = -1
 var _joy_vector: Vector2 = Vector2.ZERO
@@ -68,6 +81,11 @@ var _cam_finger: int = -1
 var _draw_finger: int = -1
 var _draw_hold_finger: int = -1
 var _draw_hold_origin: Vector2 = Vector2.ZERO
+
+var _attack_hold_finger: int = -1
+var _attack_hold_time: float = 0.0
+var _attack_heavy_fired: bool = false
+
 var _button_fingers: Dictionary = {} # int -> String
 var _pressed_buttons: Dictionary = {} # String -> bool
 var _kb_guard_held: bool = false
@@ -134,7 +152,7 @@ func _button_caption(btn_id: String) -> String:
 	var ar: bool = _is_arabic()
 	match btn_id:
 		"light_attack":
-			return "هجوم" if ar else "Slash"
+			return "هجوم" if ar else "Attack"
 		"heavy_attack":
 			return "قوي" if ar else "Heavy"
 		"dodge":
@@ -146,11 +164,11 @@ func _button_caption(btn_id: String) -> String:
 		"shadow":
 			return "الظل" if ar else "Shadow"
 		"lock_on":
-			return "تثبيت" if ar else "Lock"
+			return "قفل" if ar else "Lock"
 		"interact":
 			return "تفاعل" if ar else "Use"
 		"ink_draw":
-			return "رسم الحبر" if ar else "Ink Draw"
+			return "الحبر" if ar else "Ink"
 	return btn_id
 
 
@@ -158,7 +176,7 @@ func _build_child_nodes() -> void:
 	_stroke_line = Line2D.new()
 	_stroke_line.name = "InkStrokePreview2D"
 	_stroke_line.width = 7.5
-	_stroke_line.default_color = Color(0.06, 0.08, 0.10, 0.90)
+	_stroke_line.default_color = Color(0.051, 0.051, 0.059, 0.90) # #0D0D0F
 	_stroke_line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	_stroke_line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	_stroke_line.joint_mode = Line2D.LINE_JOINT_ROUND
@@ -190,7 +208,7 @@ func _build_child_nodes() -> void:
 	_draw_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if font_res != null:
 		_draw_hint_label.add_theme_font_override("font", font_res)
-	_draw_hint_label.add_theme_font_size_override("font_size", 18)
+	_draw_hint_label.add_theme_font_size_override("font_size", 16)
 	_draw_hint_label.add_theme_color_override("font_color", TEXT_DARK)
 	_draw_hint_label.visible = false
 	add_child(_draw_hint_label)
@@ -208,6 +226,7 @@ func apply_settings() -> void:
 	if save_mgr != null and save_mgr.has_method("get_setting"):
 		_left_handed = bool(save_mgr.call("get_setting", "left_handed", false))
 		_button_scale = clampf(float(save_mgr.call("get_setting", "button_scale", 1.0)), 0.8, 1.35)
+		_hud_opacity = clampf(float(save_mgr.call("get_setting", "hud_opacity", 0.85)), 0.35, 1.0)
 	_update_captions()
 	refresh_layout()
 
@@ -222,11 +241,19 @@ func set_button_scale(scale_val: float) -> void:
 	refresh_layout()
 
 
+func set_hud_opacity(opacity_val: float) -> void:
+	_hud_opacity = clampf(opacity_val, 0.35, 1.0)
+	queue_redraw()
+
+
 func set_ink_draw_mode(active: bool) -> void:
 	if _ink_draw_mode == active:
 		return
 	_ink_draw_mode = active
-	if not active:
+	if active:
+		# Lock camera drag immediately to prevent unintended camera spinning while drawing.
+		_cam_finger = -1
+	else:
 		_draw_finger = -1
 		if _stroke_line != null:
 			_stroke_line.clear_points()
@@ -241,7 +268,10 @@ func is_ink_draw_mode() -> bool:
 
 
 func set_interact_available(available: bool) -> void:
+	if _interact_available == available:
+		return
 	_interact_available = available
+	_update_label_visibility()
 	queue_redraw()
 
 
@@ -264,6 +294,9 @@ func _reset_all_touches() -> void:
 	_cam_finger = -1
 	_draw_finger = -1
 	_draw_hold_finger = -1
+	_attack_hold_finger = -1
+	_attack_hold_time = 0.0
+	_attack_heavy_fired = false
 	_button_fingers.clear()
 	for btn_id in BUTTON_IDS:
 		_pressed_buttons[btn_id] = false
@@ -278,6 +311,19 @@ func _reset_all_touches() -> void:
 		_bound_warrior.call("set_virtual_move", Vector2.ZERO)
 	move_vector_changed.emit(Vector2.ZERO)
 	queue_redraw()
+
+
+func _update_label_visibility() -> void:
+	for btn_id in BUTTON_IDS:
+		var lbl_var: Variant = _btn_labels.get(btn_id, null)
+		if lbl_var is Label:
+			var lbl: Label = lbl_var as Label
+			if btn_id == "heavy_attack":
+				lbl.visible = false # Ergonomically merged into light_attack Hold (>= 0.26s)
+			elif btn_id == "interact":
+				lbl.visible = _interact_available
+			else:
+				lbl.visible = true
 
 
 func _update_captions() -> void:
@@ -297,6 +343,7 @@ func _update_captions() -> void:
 			else "Ink Draw Mode — Drag to paint a Bridge or Barrier"
 		)
 		_draw_hint_label.text_direction = Control.TEXT_DIRECTION_RTL if ar else Control.TEXT_DIRECTION_LTR
+	_update_label_visibility()
 
 
 func _get_safe_margins(vp_size: Vector2) -> Rect2:
@@ -323,42 +370,46 @@ func refresh_layout() -> void:
 	var sc: float = _button_scale
 	_joy_radius = BASE_JOY_RADIUS * sc
 
-	var joy_x: float = (safe.position.x + safe.size.x - 118.0 * sc) if _left_handed else (safe.position.x + 118.0 * sc)
-	var joy_y: float = safe.position.y + safe.size.y - 114.0 * sc
+	var joy_x: float = (safe.position.x + safe.size.x - 110.0 * sc) if _left_handed else (safe.position.x + 110.0 * sc)
+	var joy_y: float = safe.position.y + safe.size.y - 106.0 * sc
 	_joy_center = Vector2(joy_x, joy_y)
 
-	# Anchor center for the radial action cluster (bottom-right normally, mirrored bottom-left if left_handed).
+	# Ergonomic 4-seal primary thumb arc (bottom-right, mirrored if left_handed).
 	var dir_sign: float = 1.0 if _left_handed else -1.0
-	var primary_x: float = (safe.position.x + 108.0 * sc) if _left_handed else (safe.position.x + safe.size.x - 108.0 * sc)
-	var primary_y: float = safe.position.y + safe.size.y - 102.0 * sc
+	var primary_x: float = (safe.position.x + 102.0 * sc) if _left_handed else (safe.position.x + safe.size.x - 102.0 * sc)
+	var primary_y: float = safe.position.y + safe.size.y - 98.0 * sc
 	var primary := Vector2(primary_x, primary_y)
 
+	# 4 Primary thumb seals
 	_btn_centers["light_attack"] = primary
-	_btn_radii["light_attack"] = 44.0 * sc
+	_btn_radii["light_attack"] = 45.0 * sc
 
-	_btn_centers["heavy_attack"] = primary + Vector2(dir_sign * 78.0 * sc, -66.0 * sc)
-	_btn_radii["heavy_attack"] = 35.0 * sc
+	_btn_centers["dodge"] = primary + Vector2(dir_sign * 98.0 * sc, 12.0 * sc)
+	_btn_radii["dodge"] = 33.0 * sc
 
-	_btn_centers["dodge"] = primary + Vector2(dir_sign * 106.0 * sc, 10.0 * sc)
-	_btn_radii["dodge"] = 34.0 * sc
+	_btn_centers["guard"] = primary + Vector2(dir_sign * 6.0 * sc, -98.0 * sc)
+	_btn_radii["guard"] = 34.0 * sc
 
-	_btn_centers["guard"] = primary + Vector2(dir_sign * 14.0 * sc, -106.0 * sc)
-	_btn_radii["guard"] = 36.0 * sc
+	_btn_centers["ink_draw"] = primary + Vector2(dir_sign * 88.0 * sc, -84.0 * sc)
+	_btn_radii["ink_draw"] = 36.0 * sc
 
-	_btn_centers["jump"] = primary + Vector2(-dir_sign * 42.0 * sc, -168.0 * sc)
-	_btn_radii["jump"] = 31.0 * sc
+	# Merged heavy_attack maps logically to light_attack center (visually hidden, API intact).
+	_btn_centers["heavy_attack"] = primary
+	_btn_radii["heavy_attack"] = 0.0
 
-	_btn_centers["shadow"] = primary + Vector2(dir_sign * 156.0 * sc, -82.0 * sc)
-	_btn_radii["shadow"] = 33.0 * sc
+	# Secondary slim peripheral pills (tucked cleanly out of the main arc, readable Arabic labels).
+	_btn_centers["jump"] = primary + Vector2(-dir_sign * 22.0 * sc, -184.0 * sc)
+	_btn_radii["jump"] = 27.0 * sc
 
-	_btn_centers["ink_draw"] = primary + Vector2(dir_sign * 196.0 * sc, 6.0 * sc)
-	_btn_radii["ink_draw"] = 39.0 * sc
+	_btn_centers["shadow"] = primary + Vector2(dir_sign * 170.0 * sc, -30.0 * sc)
+	_btn_radii["shadow"] = 27.0 * sc
 
-	_btn_centers["interact"] = primary + Vector2(dir_sign * 102.0 * sc, -162.0 * sc)
-	_btn_radii["interact"] = 30.0 * sc
-
-	_btn_centers["lock_on"] = primary + Vector2(-dir_sign * 18.0 * sc, -242.0 * sc)
+	_btn_centers["lock_on"] = primary + Vector2(dir_sign * 88.0 * sc, -174.0 * sc)
 	_btn_radii["lock_on"] = 27.0 * sc
+
+	# Contextual button (ONLY visible when near interactable!).
+	_btn_centers["interact"] = Vector2(vp_size.x * 0.5, safe.position.y + safe.size.y - 92.0 * sc)
+	_btn_radii["interact"] = 29.0 * sc
 
 	for btn_id in BUTTON_IDS:
 		var lbl_var: Variant = _btn_labels.get(btn_id, null)
@@ -366,25 +417,31 @@ func refresh_layout() -> void:
 			var lbl: Label = lbl_var as Label
 			var c_var: Variant = _btn_centers.get(btn_id, Vector2.ZERO)
 			var center: Vector2 = c_var if c_var is Vector2 else Vector2.ZERO
-			var rad: float = float(_btn_radii.get(btn_id, 32.0))
-			lbl.position = center - Vector2(rad, rad * 0.55)
-			lbl.size = Vector2(rad * 2.0, rad * 1.1)
-			var fsize: int = int(roundf(clampf(rad * 0.37, 11.0, 20.0)))
+			var rad: float = maxf(float(_btn_radii.get(btn_id, 24.0)), 22.0)
+			lbl.position = center - Vector2(rad + 14.0, rad * 0.72)
+			lbl.size = Vector2((rad + 14.0) * 2.0, rad * 1.44)
+			var is_prim: bool = PRIMARY_BUTTONS.has(btn_id)
+			var fsize: int = int(roundf(clampf(rad * (0.42 if is_prim else 0.50), 13.0, 19.0)))
 			lbl.add_theme_font_size_override("font_size", fsize)
 
 	if _draw_hint_label != null:
 		_draw_hint_label.position = Vector2(vp_size.x * 0.5 - 240.0, safe.position.y + safe.size.y - 46.0)
 		_draw_hint_label.size = Vector2(480.0, 34.0)
 
+	_update_label_visibility()
 	queue_redraw()
 
 
 func _hit_test_button(pos: Vector2) -> String:
-	for btn_id in BUTTON_IDS:
+	# Priority order: contextual interact -> 4 primary seals -> compact peripheral pills.
+	var order: Array[String] = ["interact", "light_attack", "ink_draw", "guard", "dodge", "jump", "shadow", "lock_on"]
+	for btn_id: String in order:
+		if btn_id == "interact" and not _interact_available:
+			continue
 		var c_var: Variant = _btn_centers.get(btn_id, Vector2.ZERO)
 		var center: Vector2 = c_var if c_var is Vector2 else Vector2.ZERO
-		var rad: float = float(_btn_radii.get(btn_id, 32.0)) * 1.14
-		if pos.distance_to(center) <= rad:
+		var rad: float = float(_btn_radii.get(btn_id, 24.0)) * 1.16
+		if rad > 1.0 and pos.distance_to(center) <= rad:
 			return btn_id
 	return ""
 
@@ -401,6 +458,8 @@ func _is_in_joystick_zone(pos: Vector2) -> bool:
 
 
 func _is_in_camera_zone(pos: Vector2) -> bool:
+	if _ink_draw_mode:
+		return false
 	var vp_size: Vector2 = _last_viewport_size
 	if pos.y < TOP_RESERVED_BAR_PX:
 		return false
@@ -501,11 +560,9 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventScreenTouch:
-		var te: InputEventScreenTouch = event as InputEventScreenTouch
-		_handle_screen_touch(te)
+		_handle_screen_touch(event as InputEventScreenTouch)
 	elif event is InputEventScreenDrag:
-		var de: InputEventScreenDrag = event as InputEventScreenDrag
-		_handle_screen_drag(de)
+		_handle_screen_drag(event as InputEventScreenDrag)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT and not _ink_draw_mode:
@@ -565,6 +622,14 @@ func _handle_screen_touch(te: InputEventScreenTouch) -> void:
 				_pressed_buttons["ink_draw"] = true
 				queue_redraw()
 				return
+			if hit_btn == "light_attack":
+				# Tap = Light Attack, Hold >= 0.26s = Heavy Attack.
+				_attack_hold_finger = idx
+				_attack_hold_time = 0.0
+				_attack_heavy_fired = false
+				_pressed_buttons["light_attack"] = true
+				queue_redraw()
+				return
 			_button_fingers[idx] = hit_btn
 			_pressed_buttons[hit_btn] = true
 			_dispatch_button_press(hit_btn)
@@ -584,13 +649,22 @@ func _handle_screen_touch(te: InputEventScreenTouch) -> void:
 			_cam_finger = idx
 			return
 	else:
+		if idx == _attack_hold_finger:
+			_attack_hold_finger = -1
+			_pressed_buttons["light_attack"] = false
+			if not _attack_heavy_fired:
+				_dispatch_button_press("light_attack")
+			_attack_hold_time = 0.0
+			_attack_heavy_fired = false
+			queue_redraw()
+			return
+
 		if idx == _draw_hold_finger:
 			_draw_hold_finger = -1
 			_pressed_buttons["ink_draw"] = false
 			if idx == _draw_finger:
 				_end_ink_stroke_finger(pos)
 			else:
-				# Clean tap on the Ink Draw seal toggles Draw Mode ON/OFF.
 				set_ink_draw_mode(not _ink_draw_mode)
 			queue_redraw()
 			return
@@ -637,7 +711,7 @@ func _handle_screen_drag(de: InputEventScreenDrag) -> void:
 		_update_joystick_from_pos(pos)
 		return
 
-	if idx == _cam_finger:
+	if idx == _cam_finger and not _ink_draw_mode:
 		look_delta_received.emit(de.relative)
 		if _auto_dispatch and _bound_camera != null and _bound_camera.has_method("apply_look_delta"):
 			_bound_camera.call("apply_look_delta", de.relative)
@@ -665,6 +739,13 @@ func _process(delta: float) -> void:
 	if vp_size.distance_squared_to(_last_viewport_size) > 4.0:
 		refresh_layout()
 
+	if _attack_hold_finger != -1 and not _attack_heavy_fired:
+		_attack_hold_time += delta
+		if _attack_hold_time >= HEAVY_HOLD_SECONDS:
+			_attack_heavy_fired = true
+			_dispatch_button_press("heavy_attack")
+		queue_redraw()
+
 	if _interact_available or _ink_draw_mode:
 		_pulse_clock += delta * 4.5
 		queue_redraw()
@@ -681,73 +762,96 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	# Ink Draw Mode rice-paper calligraphic border overlay.
+	var op: float = _hud_opacity
+
+	# Ink Draw Mode soft rice-paper border overlay.
 	if _ink_draw_mode:
 		var vp: Vector2 = _last_viewport_size
-		var pulse_a: float = 0.45 + 0.25 * sin(_pulse_clock)
+		var pulse_a: float = 0.42 + 0.24 * sin(_pulse_clock)
 		var border_rect := Rect2(Vector2(14.0, TOP_RESERVED_BAR_PX), Vector2(vp.x - 28.0, vp.y - TOP_RESERVED_BAR_PX - 14.0))
-		draw_rect(border_rect, Color(0.95, 0.92, 0.85, 0.12), true)
-		draw_rect(border_rect, Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, pulse_a), false, 3.0)
+		draw_rect(border_rect, Color(0.969, 0.949, 0.906, 0.10), true)
+		draw_rect(border_rect, Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, pulse_a), false, 2.5)
 		var hint_bg := Rect2(Vector2(vp.x * 0.5 - 245.0, vp.y - 52.0), Vector2(490.0, 36.0))
-		draw_rect(hint_bg, Color(0.95, 0.92, 0.85, 0.90), true)
-		draw_rect(hint_bg, CRIMSON_SEAL, false, 2.0)
+		draw_rect(hint_bg, Color(0.969, 0.949, 0.906, 0.90), true)
+		draw_rect(hint_bg, CRIMSON_SEAL, false, 1.5)
 
-	# Virtual Joystick ring + auto-sprint outer ring (>0.85) + deadzone ring + thumb knob.
-	draw_circle(_joy_center, _joy_radius, Color(PAPER_FILL.r, PAPER_FILL.g, PAPER_FILL.b, 0.50))
-	draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, INK_BORDER, 2.5, true)
+	# Virtual Joystick ring + auto-sprint outer ring (>0.85).
+	draw_circle(_joy_center, _joy_radius, Color(PAPER_FILL.r, PAPER_FILL.g, PAPER_FILL.b, 0.42 * op))
+	draw_arc(_joy_center, _joy_radius, 0.0, TAU, 32, Color(INK_BORDER.r, INK_BORDER.g, INK_BORDER.b, 0.68 * op), 2.0, true)
 	draw_arc(
 		_joy_center,
 		_joy_radius * AUTO_SPRINT_THRESHOLD,
 		0.0,
 		TAU,
-		32,
-		CRIMSON_SEAL if is_auto_sprinting() else Color(0.14, 0.18, 0.20, 0.35),
-		2.0 if is_auto_sprinting() else 1.2,
+		28,
+		Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, op) if is_auto_sprinting() else Color(0.18, 0.20, 0.22, 0.28 * op),
+		2.0 if is_auto_sprinting() else 1.0,
 		true
 	)
-	draw_arc(_joy_center, _joy_radius * JOYSTICK_DEADZONE, 0.0, TAU, 16, Color(0.12, 0.15, 0.18, 0.25), 1.0, true)
 
 	var knob_pos: Vector2 = _joy_center + _joy_vector * (_joy_radius * 0.72)
-	var knob_col: Color = CRIMSON_SEAL if is_auto_sprinting() else Color(0.08, 0.11, 0.13, 0.86)
-	draw_circle(knob_pos, _joy_radius * 0.32, knob_col)
-	draw_arc(knob_pos, _joy_radius * 0.32, 0.0, TAU, 24, Color(0.95, 0.92, 0.85, 0.75), 1.8, true)
+	var knob_col: Color = Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, op) if is_auto_sprinting() else Color(0.08, 0.10, 0.12, 0.78 * op)
+	draw_circle(knob_pos, _joy_radius * 0.30, knob_col)
+	draw_arc(knob_pos, _joy_radius * 0.30, 0.0, TAU, 20, Color(0.969, 0.949, 0.906, 0.72 * op), 1.5, true)
 
-	# Radial Sumi-e Action Seals.
-	for btn_id in BUTTON_IDS:
+	# 1) 4 Primary Ergonomic Thumb-Arc Seals
+	for btn_id: String in PRIMARY_BUTTONS:
 		var c_var: Variant = _btn_centers.get(btn_id, Vector2.ZERO)
 		var center: Vector2 = c_var if c_var is Vector2 else Vector2.ZERO
-		var rad: float = float(_btn_radii.get(btn_id, 32.0))
+		var rad: float = float(_btn_radii.get(btn_id, 34.0))
 		var is_pressed: bool = bool(_pressed_buttons.get(btn_id, false))
 		var is_active_draw: bool = (btn_id == "ink_draw" and _ink_draw_mode)
 		var is_active_guard: bool = (btn_id == "guard" and _guard_active)
 
-		var fill_col: Color = PAPER_FILL
-		var ring_col: Color = INK_BORDER
-		var txt_col: Color = TEXT_DARK
+		var fill_col := Color(PAPER_FILL.r, PAPER_FILL.g, PAPER_FILL.b, 0.76 * op)
+		var ring_col := Color(INK_BORDER.r, INK_BORDER.g, INK_BORDER.b, 0.85 * op)
+		var txt_col := Color(TEXT_DARK.r, TEXT_DARK.g, TEXT_DARK.b, maxf(0.75, op))
 
 		if is_active_draw:
-			fill_col = CRIMSON_SEAL
-			ring_col = INK_BORDER
+			fill_col = Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, 0.92 * op)
+			ring_col = Color(INK_BORDER.r, INK_BORDER.g, INK_BORDER.b, op)
 			txt_col = TEXT_LIGHT
 		elif is_pressed or is_active_guard:
-			fill_col = PAPER_PRESSED
-			ring_col = CRIMSON_SEAL if (btn_id in ["heavy_attack", "guard", "ink_draw"]) else PAPER_FILL
+			fill_col = Color(PAPER_PRESSED.r, PAPER_PRESSED.g, PAPER_PRESSED.b, 0.90 * op)
+			ring_col = CRIMSON_SEAL if (btn_id in ["guard", "ink_draw", "light_attack"]) else PAPER_FILL
 			txt_col = TEXT_LIGHT
-		elif btn_id == "shadow":
-			fill_col = Color(0.10, 0.13, 0.16, 0.78)
-			ring_col = Color(0.92, 0.89, 0.82, 0.72)
-			txt_col = TEXT_LIGHT
-		elif btn_id in ["heavy_attack", "ink_draw"]:
-			ring_col = CRIMSON_SEAL
-
-		if btn_id == "interact" and _interact_available:
-			var pulse_r: float = rad + 4.0 + sin(_pulse_clock) * 3.0
-			draw_arc(center, pulse_r, 0.0, TAU, 24, CRIMSON_SEAL, 2.2, true)
+		elif btn_id == "ink_draw":
+			ring_col = Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, 0.90 * op)
 
 		draw_circle(center, rad, fill_col)
-		draw_arc(center, rad, 0.0, TAU, 28, ring_col, 2.4, true)
-		draw_arc(center, rad - 4.0, 0.0, TAU, 24, Color(ring_col.r, ring_col.g, ring_col.b, 0.28), 1.0, true)
+		draw_arc(center, rad, 0.0, TAU, 28, ring_col, 2.2, true)
+		draw_arc(center, rad - 4.0, 0.0, TAU, 24, Color(ring_col.r, ring_col.g, ring_col.b, 0.24), 1.0, true)
+
+		# Heavy attack hold charge arc on light_attack seal!
+		if btn_id == "light_attack" and _attack_hold_finger != -1:
+			var charge: float = clampf(_attack_hold_time / HEAVY_HOLD_SECONDS, 0.0, 1.0)
+			draw_arc(center, rad + 4.5, -PI * 0.5, -PI * 0.5 + TAU * charge, 24, CRIMSON_SEAL, 3.0, true)
 
 		var lbl_var: Variant = _btn_labels.get(btn_id, null)
+		if lbl_var is Label:
+			(lbl_var as Label).add_theme_color_override("font_color", txt_col)
+
+	# 2) Compact Peripheral Secondary Pills (jump, shadow, lock_on) + contextual interact
+	for sec_id: String in ["jump", "shadow", "lock_on", "interact"]:
+		if sec_id == "interact" and not _interact_available:
+			continue
+		var c_var: Variant = _btn_centers.get(sec_id, Vector2.ZERO)
+		var center: Vector2 = c_var if c_var is Vector2 else Vector2.ZERO
+		var rad: float = float(_btn_radii.get(sec_id, 22.0))
+		var is_pressed: bool = bool(_pressed_buttons.get(sec_id, false))
+		var sec_op: float = (0.90 if sec_id == "interact" else 0.62) * op
+
+		var bg_col := Color(0.11, 0.13, 0.15, 0.78 * sec_op) if (sec_id == "shadow" or is_pressed) else Color(PAPER_FILL.r, PAPER_FILL.g, PAPER_FILL.b, 0.80 * sec_op)
+		var rim_col := CRIMSON_SEAL if (sec_id == "interact" or is_pressed) else Color(INK_BORDER.r, INK_BORDER.g, INK_BORDER.b, 0.75 * sec_op)
+		var txt_col := TEXT_LIGHT if (sec_id == "shadow" or is_pressed) else Color(TEXT_DARK.r, TEXT_DARK.g, TEXT_DARK.b, maxf(0.68, sec_op))
+
+		if sec_id == "interact":
+			var pulse_r: float = rad + 4.0 + sin(_pulse_clock) * 2.5
+			draw_arc(center, pulse_r, 0.0, TAU, 24, Color(CRIMSON_SEAL.r, CRIMSON_SEAL.g, CRIMSON_SEAL.b, 0.75), 2.0, true)
+
+		draw_circle(center, rad, bg_col)
+		draw_arc(center, rad, 0.0, TAU, 22, rim_col, 1.6, true)
+
+		var lbl_var: Variant = _btn_labels.get(sec_id, null)
 		if lbl_var is Label:
 			(lbl_var as Label).add_theme_color_override("font_color", txt_col)

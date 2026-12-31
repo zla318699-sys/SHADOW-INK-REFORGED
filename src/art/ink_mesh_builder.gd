@@ -1,13 +1,27 @@
 class_name InkMeshBuilder
 extends RefCounted
 
+## Sculptural Sumi-e mesh & material factory for SHADOW INK — REFORGED.
+## Preserves all existing public signatures while connecting precomputed textures,
+## mobile-friendly shader uniforms, MultiMesh foliage parts, and brush VFX meshes.
+## COLOR rule: Carbon Black (#0D0D0F) is EXCLUSIVE to Hero, Living Shadow, Dragon, and their ink.
+
 const SHADER_ENV_PATH := "res://assets/shaders/ink_wash_environment.gdshader"
 const SHADER_DENSE_INK_PATH := "res://assets/shaders/dense_black_ink.gdshader"
 const SHADER_CONSTRUCT_PATH := "res://assets/shaders/ink_construct.gdshader"
 const SHADER_WATER_PATH := "res://assets/shaders/stylized_water.gdshader"
-const MAX_MESH_CACHE := 128
+const SHADER_FOG_PATH := "res://assets/shaders/stylized_ink_fog.gdshader"
+const SHADER_SLASH_VFX_PATH := "res://assets/shaders/brush_slash_vfx.gdshader"
+
+const TEX_LUT_PATH := "res://assets/textures/ink_wash_lut.png"
+const TEX_PAPER_PATH := "res://assets/textures/parchment_grain_tile.png"
+const TEX_BRUSH_PATH := "res://assets/textures/dry_brush_atlas.png"
+const TEX_NOISE_PATH := "res://assets/textures/ink_bleed_noise.png"
+
+const MAX_MESH_CACHE := 160
 
 static var _shader_cache: Dictionary = {}
+static var _tex_cache: Dictionary = {}
 static var _mesh_cache: Dictionary = {}
 
 
@@ -20,6 +34,19 @@ static func _get_shader(path: String) -> Shader:
 		var loaded: Shader = load(path) as Shader
 		if loaded != null:
 			_shader_cache[path] = loaded
+			return loaded
+	return null
+
+
+static func _get_tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		var cached: Texture2D = _tex_cache[path] as Texture2D
+		if cached != null:
+			return cached
+	if ResourceLoader.exists(path):
+		var loaded: Texture2D = load(path) as Texture2D
+		if loaded != null:
+			_tex_cache[path] = loaded
 			return loaded
 	return null
 
@@ -43,74 +70,162 @@ static func clear_cache() -> void:
 	_mesh_cache.clear()
 
 
+# --- Material Factories (backwards-compatible signatures + atlas wiring) ---
+
 static func make_env_material(
 	wash: Color,
 	accent: Color,
-	paper: Color = Color("#eee7d6"),
-	fog_end: float = 78.0
+	paper: Color = Color("#efe6d5"),
+	fog_end: float = 78.0,
+	lut_row: float = 0.0,
+	wind_sway: float = 0.0,
+	use_weights: bool = false
 ) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var sh: Shader = _get_shader(SHADER_ENV_PATH)
 	if sh != null:
 		mat.shader = sh
+	var t_lut: Texture2D = _get_tex(TEX_LUT_PATH)
+	var t_paper: Texture2D = _get_tex(TEX_PAPER_PATH)
+	var t_noise: Texture2D = _get_tex(TEX_NOISE_PATH)
+	if t_lut != null:
+		mat.set_shader_parameter("ink_wash_lut", t_lut)
+	if t_paper != null:
+		mat.set_shader_parameter("parchment_grain_tile", t_paper)
+	if t_noise != null:
+		mat.set_shader_parameter("ink_bleed_noise", t_noise)
 	mat.set_shader_parameter("paper_color", paper)
 	mat.set_shader_parameter("wash_color", wash)
 	mat.set_shader_parameter("accent_color", accent)
 	mat.set_shader_parameter("fog_color", paper)
-	mat.set_shader_parameter("fog_start", clampf(fog_end * 0.23, 8.0, 28.0))
-	mat.set_shader_parameter("fog_end", maxf(fog_end, 24.0))
-	mat.set_shader_parameter("brush_scale", 2.4)
+	mat.set_shader_parameter("fog_start", clampf(fog_end * 0.25, 10.0, 30.0))
+	mat.set_shader_parameter("fog_end", maxf(fog_end, 26.0))
+	mat.set_shader_parameter("brush_scale", 2.2)
 	mat.set_shader_parameter("heal_blend", 0.0)
+	mat.set_shader_parameter("lut_row", clampf(lut_row, 0.0, 3.0))
+	mat.set_shader_parameter("lut_strength", 0.36)
+	mat.set_shader_parameter("grain_strength", 0.24)
+	mat.set_shader_parameter("wind_sway", wind_sway)
+	mat.set_shader_parameter("wind_speed", 1.65)
+	mat.set_shader_parameter("use_vertex_color_as_weights", 1.0 if use_weights else 0.0)
 	return mat
 
 
-static func make_dense_ink_material() -> ShaderMaterial:
+static func make_dense_ink_material(wisp_amp: float = 0.055, edge_fray: float = 0.42) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var sh: Shader = _get_shader(SHADER_DENSE_INK_PATH)
 	if sh != null:
 		mat.shader = sh
-	mat.set_shader_parameter("ink_core", Color(0.05, 0.07, 0.09, 1.0))
-	mat.set_shader_parameter("ink_rim", Color(0.18, 0.22, 0.26, 1.0))
+	var t_noise: Texture2D = _get_tex(TEX_NOISE_PATH)
+	if t_noise != null:
+		mat.set_shader_parameter("ink_bleed_noise", t_noise)
+	mat.set_shader_parameter("ink_core", Color(0.0510, 0.0510, 0.0588, 1.0)) # #0D0D0F EXCLUSIVE
+	mat.set_shader_parameter("ink_rim", Color(0.9686, 0.9490, 0.9059, 1.0))  # #F7F2E7 Ivory
 	mat.set_shader_parameter("flow_speed", 1.6)
-	mat.set_shader_parameter("edge_wobble", 0.015)
+	mat.set_shader_parameter("edge_wobble", 0.014)
 	mat.set_shader_parameter("hit_flash", 0.0)
 	mat.set_shader_parameter("dissolve", 0.0)
+	mat.set_shader_parameter("wisp_amplitude", wisp_amp)
+	mat.set_shader_parameter("edge_fray", edge_fray)
 	return mat
 
 
-static func make_construct_material() -> ShaderMaterial:
+static func make_construct_material(stage_progress: float = 4.4) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var sh: Shader = _get_shader(SHADER_CONSTRUCT_PATH)
 	if sh != null:
 		mat.shader = sh
+	var t_brush: Texture2D = _get_tex(TEX_BRUSH_PATH)
+	var t_noise: Texture2D = _get_tex(TEX_NOISE_PATH)
+	if t_brush != null:
+		mat.set_shader_parameter("dry_brush_atlas", t_brush)
+	if t_noise != null:
+		mat.set_shader_parameter("ink_bleed_noise", t_noise)
 	mat.set_shader_parameter("wetness", 0.0)
 	mat.set_shader_parameter("fade_ratio", 1.0)
 	mat.set_shader_parameter("seal_glow", 0.0)
-	mat.set_shader_parameter("ink_color", Color(0.04, 0.05, 0.07, 1.0))
+	mat.set_shader_parameter("ink_color", Color(0.0510, 0.0510, 0.0588, 1.0))
+	mat.set_shader_parameter("stage_progress", clampf(stage_progress, 0.0, 6.0))
+	mat.set_shader_parameter("edge_scissor", 0.36)
+	mat.set_shader_parameter("ribbon_tile_x", 2.6)
 	return mat
 
 
-static func make_water_material(tint: Color = Color("#bac4bf")) -> ShaderMaterial:
+static func make_water_material(tint: Color = Color("#b9beb8")) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var sh: Shader = _get_shader(SHADER_WATER_PATH)
 	if sh != null:
 		mat.shader = sh
-	var paper_col: Color = tint.lerp(Color("#eee7d6"), 0.45)
-	var ripple_col: Color = tint.darkened(0.42)
+	var t_noise: Texture2D = _get_tex(TEX_NOISE_PATH)
+	if t_noise != null:
+		mat.set_shader_parameter("ink_bleed_noise", t_noise)
+	var paper_col: Color = tint.lerp(Color("#efe6d5"), 0.48)
+	var ripple_col: Color = Color("#688284").lerp(tint.darkened(0.32), 0.45)
 	mat.set_shader_parameter("water_paper", paper_col)
 	mat.set_shader_parameter("ripple_ink", ripple_col)
-	mat.set_shader_parameter("flow_speed", 0.6)
+	mat.set_shader_parameter("flow_speed", 0.55)
+	mat.set_shader_parameter("fog_start", 24.0)
+	mat.set_shader_parameter("fog_end", 84.0)
 	return mat
 
 
-static func make_seal_material(color: Color = Color("#b73e29")) -> StandardMaterial3D:
+static func make_fog_material(
+	opacity: float = 0.34,
+	drift_speed: float = 0.020,
+	noise_scale: float = 1.65,
+	fog_tint: Color = Color(0.9373, 0.9020, 0.8353, 1.0)
+) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	var sh: Shader = _get_shader(SHADER_FOG_PATH)
+	if sh != null:
+		mat.shader = sh
+	var t_noise: Texture2D = _get_tex(TEX_NOISE_PATH)
+	if t_noise != null:
+		mat.set_shader_parameter("ink_bleed_noise", t_noise)
+	mat.set_shader_parameter("fog_tint", fog_tint)
+	mat.set_shader_parameter("mist_shadow_tint", Color(0.7255, 0.7451, 0.7216, 1.0))
+	mat.set_shader_parameter("opacity", opacity)
+	mat.set_shader_parameter("drift_speed", drift_speed)
+	mat.set_shader_parameter("noise_scale", noise_scale)
+	mat.set_shader_parameter("edge_softness", 0.34)
+	return mat
+
+
+static func make_brush_slash_material(
+	quadrant: int = 0,
+	tint: Color = Color(0.0510, 0.0510, 0.0588, 1.0),
+	opacity: float = 0.92,
+	progress: float = 1.0,
+	fade_out: float = 0.0,
+	scroll_speed: float = 0.0,
+	flip_u: bool = false
+) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	var sh: Shader = _get_shader(SHADER_SLASH_VFX_PATH)
+	if sh != null:
+		mat.shader = sh
+	var t_brush: Texture2D = _get_tex(TEX_BRUSH_PATH)
+	if t_brush != null:
+		mat.set_shader_parameter("dry_brush_atlas", t_brush)
+	mat.set_shader_parameter("tint_color", tint)
+	mat.set_shader_parameter("atlas_quadrant", clampi(quadrant, 0, 3))
+	mat.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
+	mat.set_shader_parameter("fade_out", clampf(fade_out, 0.0, 1.0))
+	mat.set_shader_parameter("opacity", clampf(opacity, 0.0, 1.0))
+	mat.set_shader_parameter("edge_softness", 0.14)
+	mat.set_shader_parameter("flip_u", flip_u)
+	mat.set_shader_parameter("scroll_speed", scroll_speed)
+	return mat
+
+
+static func make_seal_material(color: Color = Color("#b8332a")) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.35
-	mat.roughness = 0.38
-	mat.metallic = 0.08
+	mat.emission_energy_multiplier = 0.95
+	mat.roughness = 0.72
+	mat.metallic = 0.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
@@ -243,11 +358,9 @@ static func _add_tapered_tube(
 			var mid: Vector3 = (p00 + p10 + p11 + p01) * 0.25
 			var out_dir: Vector3 = (mid - seg_center).normalized()
 			_add_quad_oriented(
-				st,
-				p00, p10, p11, p01,
+				st, p00, p10, p11, p01,
 				Vector2(u0, v0_uv), Vector2(u1, v0_uv), Vector2(u1, v1_uv), Vector2(u0, v1_uv),
-				c0, c0, c1, c1,
-				out_dir
+				c0, c0, c1, c1, out_dir
 			)
 
 	if cap_start:
@@ -256,13 +369,7 @@ static func _add_tapered_tube(
 		var c_start: Color = colors[0]
 		for s in range(sides):
 			var sn: int = (s + 1) % sides
-			_add_tri_oriented(
-				st,
-				points[0], r_start[s], r_start[sn],
-				Vector2(0.5, 0.5), Vector2(0.0, 0.0), Vector2(1.0, 0.0),
-				c_start, c_start, c_start,
-				start_dir
-			)
+			_add_tri_oriented(st, points[0], r_start[s], r_start[sn], Vector2(0.5, 0.5), Vector2(0.0, 0.0), Vector2(1.0, 0.0), c_start, c_start, c_start, start_dir)
 
 	if cap_end:
 		var end_dir: Vector3 = (points[count - 1] - points[count - 2]).normalized()
@@ -270,13 +377,7 @@ static func _add_tapered_tube(
 		var c_end: Color = colors[count - 1]
 		for s in range(sides):
 			var sn: int = (s + 1) % sides
-			_add_tri_oriented(
-				st,
-				points[count - 1], r_end[sn], r_end[s],
-				Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0),
-				c_end, c_end, c_end,
-				end_dir
-			)
+			_add_tri_oriented(st, points[count - 1], r_end[sn], r_end[s], Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0), c_end, c_end, c_end, end_dir)
 
 
 static func _add_sculpted_blob(
@@ -320,8 +421,8 @@ static func _add_sculpted_blob(
 			)
 			var disp: float = 1.0 + n_val * noise_amp
 			var local := Vector3(nx * radii.x * disp, ny * radii.y * disp, nz * radii.z * disp)
-			if flatten_bottom and local.y < -radii.y * 0.22:
-				local.y = lerpf(local.y, -radii.y * 0.22, 0.72)
+			if flatten_bottom and local.y < -radii.y * 0.20:
+				local.y = lerpf(local.y, -radii.y * 0.20, 0.78)
 			row[s] = center + basis_rot * local
 			var t_col: float = clampf(ny * 0.5 + 0.5 + n_val * 0.12, 0.0, 1.0)
 			crow[s] = color_bottom.lerp(color_top, t_col)
@@ -344,14 +445,7 @@ static func _add_sculpted_blob(
 			var p11: Vector3 = row1[sn]
 			var p01: Vector3 = row1[s]
 			var mid: Vector3 = (p00 + p10 + p11 + p01) * 0.25
-			var out_dir: Vector3 = (mid - center).normalized()
-			_add_quad_oriented(
-				st,
-				p00, p10, p11, p01,
-				Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1),
-				c0_row[s], c0_row[sn], c1_row[sn], c1_row[s],
-				out_dir
-			)
+			_add_quad_oriented(st, p00, p10, p11, p01, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1), c0_row[s], c0_row[sn], c1_row[sn], c1_row[s], (mid - center).normalized())
 
 
 static func _add_leaf_blade(
@@ -374,8 +468,6 @@ static func _add_leaf_blade(
 	var p_right: Vector3 = p_mid + r * (width * 0.5)
 	var p_tip: Vector3 = base + d * length - up_n * (length * 0.14)
 	var c_mid: Color = col_base.lerp(col_tip, 0.48)
-
-	# Double-sided thin calligraphic blade so bamboo leaves read crisply from all angles.
 	_add_tri_oriented(st, base, p_left, p_right, Vector2(0.5, 0.0), Vector2(0.0, 0.5), Vector2(1.0, 0.5), col_base, c_mid, c_mid, up_n)
 	_add_tri_oriented(st, p_left, p_tip, p_right, Vector2(0.0, 0.5), Vector2(0.5, 1.0), Vector2(1.0, 0.5), c_mid, col_tip, c_mid, up_n)
 	_add_tri_oriented(st, base, p_right, p_left, Vector2(0.5, 0.0), Vector2(1.0, 0.5), Vector2(0.0, 0.5), col_base, c_mid, c_mid, -up_n)
@@ -414,35 +506,16 @@ static func _add_prism_segment(
 		var u0: float = float(s) / float(sides)
 		var u1: float = float(s + 1) / float(sides)
 		var mid: Vector3 = (b_ring[s] + b_ring[sn] + t_ring[sn] + t_ring[s]) * 0.25
-		var out_dir: Vector3 = (mid - center_mid).normalized()
-		_add_quad_oriented(
-			st,
-			b_ring[s], b_ring[sn], t_ring[sn], t_ring[s],
-			Vector2(u0, 0.0), Vector2(u1, 0.0), Vector2(u1, 1.0), Vector2(u0, 1.0),
-			col_bottom, col_bottom, col_top, col_top,
-			out_dir
-		)
+		_add_quad_oriented(st, b_ring[s], b_ring[sn], t_ring[sn], t_ring[s], Vector2(u0, 0.0), Vector2(u1, 0.0), Vector2(u1, 1.0), Vector2(u0, 1.0), col_bottom, col_bottom, col_top, col_top, (mid - center_mid).normalized())
 
 	if cap_bottom:
 		for s in range(sides):
 			var sn: int = (s + 1) % sides
-			_add_tri_oriented(
-				st,
-				bottom_center, b_ring[s], b_ring[sn],
-				Vector2(0.5, 0.5), Vector2(0.0, 0.0), Vector2(1.0, 0.0),
-				col_bottom, col_bottom, col_bottom,
-				Vector3.DOWN
-			)
+			_add_tri_oriented(st, bottom_center, b_ring[s], b_ring[sn], Vector2(0.5, 0.5), Vector2(0.0, 0.0), Vector2(1.0, 0.0), col_bottom, col_bottom, col_bottom, Vector3.DOWN)
 	if cap_top:
 		for s in range(sides):
 			var sn: int = (s + 1) % sides
-			_add_tri_oriented(
-				st,
-				top_center, t_ring[sn], t_ring[s],
-				Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0),
-				col_top, col_top, col_top,
-				Vector3.UP
-			)
+			_add_tri_oriented(st, top_center, t_ring[sn], t_ring[s], Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0), col_top, col_top, col_top, Vector3.UP)
 
 
 static func _add_oriented_box(
@@ -472,23 +545,44 @@ static func _add_oriented_box(
 		[3, 2, 1, 0, rot * Vector3.DOWN, col_bottom, col_bottom, col_bottom, col_bottom],
 	]
 	for f_item: Variant in faces:
-		var face_data: Array = f_item as Array
-		var i0: int = int(face_data[0])
-		var i1: int = int(face_data[1])
-		var i2: int = int(face_data[2])
-		var i3: int = int(face_data[3])
-		var hint: Vector3 = face_data[4] as Vector3
-		var fc0: Color = face_data[5] as Color
-		var fc1: Color = face_data[6] as Color
-		var fc2: Color = face_data[7] as Color
-		var fc3: Color = face_data[8] as Color
+		var fd: Array = f_item as Array
 		_add_quad_oriented(
-			st,
-			corners[i0], corners[i1], corners[i2], corners[i3],
+			st, corners[int(fd[0])], corners[int(fd[1])], corners[int(fd[2])], corners[int(fd[3])],
 			Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0),
-			fc0, fc1, fc2, fc3,
-			hint
+			fd[5] as Color, fd[6] as Color, fd[7] as Color, fd[8] as Color, fd[4] as Vector3
 		)
+
+
+static func _add_wind_bell(st: SurfaceTool, hang_pos: Vector3, bell_scale: float) -> void:
+	var bell_dark := Color("#3a4a44")
+	var bell_rim := Color("#5e7a6b")
+	_add_prism_segment(st, hang_pos + Vector3(0.0, -0.05 * bell_scale, 0.0), hang_pos + Vector3(0.0, 0.14 * bell_scale, 0.0), 0.025 * bell_scale, 0.025 * bell_scale, 0.02 * bell_scale, 0.02 * bell_scale, 4, bell_dark, bell_rim)
+	_add_prism_segment(st, hang_pos + Vector3(0.0, -0.40 * bell_scale, 0.0), hang_pos + Vector3(0.0, -0.05 * bell_scale, 0.0), 0.18 * bell_scale, 0.18 * bell_scale, 0.10 * bell_scale, 0.10 * bell_scale, 6, bell_rim, bell_dark)
+	_add_prism_segment(st, hang_pos + Vector3(0.0, -0.58 * bell_scale, 0.0), hang_pos + Vector3(0.0, -0.40 * bell_scale, 0.0), 0.04 * bell_scale, 0.015 * bell_scale, 0.04 * bell_scale, 0.015 * bell_scale, 4, Color("#b8332a"), Color("#b8332a"))
+
+
+static func _sample_catmull_rom(ctrl: Array[Vector3], samples: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var n: int = ctrl.size()
+	if n < 2:
+		return out
+	for i in range(samples):
+		var u: float = (float(i) / float(maxi(1, samples - 1))) * float(n - 1)
+		var seg: int = clampi(int(floor(u)), 0, n - 2)
+		var t: float = u - float(seg)
+		var p0: Vector3 = ctrl[maxi(0, seg - 1)]
+		var p1: Vector3 = ctrl[seg]
+		var p2: Vector3 = ctrl[mini(n - 1, seg + 1)]
+		var p3: Vector3 = ctrl[mini(n - 1, seg + 2)]
+		var t2: float = t * t
+		var t3: float = t2 * t
+		out.append(0.5 * (
+			(2.0 * p1)
+			+ (-p0 + p2) * t
+			+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+			+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+		))
+	return out
 
 
 # --- Public Sculpted Sumi-e Mesh Builders ---
@@ -499,26 +593,24 @@ static func build_mountain_ridge(
 	height: float,
 	seed_val: int,
 	wash_color: Color,
-	paper_color: Color = Color("#eee7d6")
+	paper_color: Color = Color("#efe6d5")
 ) -> ArrayMesh:
-	var key := "mtn_%.1f_%.1f_%.1f_%d_%s_%s" % [
-		width, depth, height, seed_val, wash_color.to_html(false), paper_color.to_html(false)
-	]
+	var key := "mtn_%.1f_%.1f_%.1f_%d_%s_%s" % [width, depth, height, seed_val, wash_color.to_html(false), paper_color.to_html(false)]
 	var cached: ArrayMesh = _get_cached_mesh(key)
 	if cached != null:
 		return cached
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(seed_val) * 7919 + 131
-	var cols: int = 24
-	var rows: int = 12
+	var cols: int = 18
+	var rows: int = 7
 	var ph_a: float = rng.randf_range(0.0, TAU)
 	var ph_b: float = rng.randf_range(0.0, TAU)
 	var peak_x_a: float = rng.randf_range(-0.28, 0.05)
 	var peak_x_b: float = rng.randf_range(0.14, 0.34)
 	var peak_x_c: float = rng.randf_range(-0.38, -0.22)
 
-	var crest_ink: Color = wash_color.darkened(0.45)
+	var crest_ink: Color = wash_color.darkened(0.42)
 	var mid_wash: Color = wash_color.lerp(paper_color, 0.25)
 
 	var verts: Array[PackedVector3Array] = []
@@ -535,58 +627,122 @@ static func build_mountain_ridge(
 			var vx: float = float(ix) / float(cols)
 			var nx: float = (vx - 0.5) * 2.0
 			var x_edge: float = pow(maxf(1.0 - nx * nx, 0.0), 0.72)
-
-			# Layered Sumi-e jagged karsts and ridgelines.
-			var p_a: float = exp(-pow((nx * 0.5 - peak_x_a) * 4.2, 2.0))
-			var p_b: float = exp(-pow((nx * 0.5 - peak_x_b) * 5.0, 2.0)) * 0.78
-			var p_c: float = exp(-pow((nx * 0.5 - peak_x_c) * 5.8, 2.0)) * 0.62
+			var p_a: float = exp(-pow((nx * 0.5 - peak_x_a) * 2.8, 2.0))
+			var p_b: float = exp(-pow((nx * 0.5 - peak_x_b) * 3.1, 2.0)) * 0.84
+			var p_c: float = exp(-pow((nx * 0.5 - peak_x_c) * 3.4, 2.0)) * 0.72
 			var macro_ridge: float = maxf(p_a, maxf(p_b, p_c))
-
-			var crag: float = (
-				absf(sin(nx * 5.4 + nz * 2.1 + ph_a)) * 0.22
-				+ sin(nx * 11.2 - nz * 4.8 + ph_b) * 0.08
-			)
-			var h_norm: float = clampf((macro_ridge * 0.85 + crag * 0.35) * x_edge * z_falloff, 0.0, 1.0)
+			var crag: float = absf(sin(nx * 4.8 + nz * 2.0 + ph_a)) * 0.24 + sin(nx * 9.6 - nz * 4.2 + ph_b) * 0.10
+			var h_norm: float = clampf((macro_ridge * 0.76 + crag * 0.30) * x_edge * z_falloff, 0.0, 0.92)
 			if iz == 0 or iz == rows or ix == 0 or ix == cols:
 				h_norm = 0.0
-
-			var y_pos: float = h_norm * height
 			var z_shift: float = sin(nx * 3.2 + ph_a) * depth * 0.08 * (1.0 - absf(nz))
-			row_v[ix] = Vector3(nx * width * 0.5, y_pos, nz * depth * 0.5 + z_shift)
-
-			# Classic Sumi-e mountain value inversion: pale misty base -> wash slope -> dark ink crest.
-			var col: Color
+			row_v[ix] = Vector3(nx * width * 0.5, h_norm * height, nz * depth * 0.5 + z_shift)
 			if h_norm < 0.32:
-				col = paper_color.lerp(mid_wash, smoothstep(0.02, 0.32, h_norm))
+				row_c[ix] = paper_color.lerp(mid_wash, smoothstep(0.02, 0.32, h_norm))
 			else:
-				col = mid_wash.lerp(crest_ink, smoothstep(0.32, 0.92, h_norm))
-			row_c[ix] = col
+				row_c[ix] = mid_wash.lerp(crest_ink, smoothstep(0.32, 0.92, h_norm))
 		verts.append(row_v)
 		vcols.append(row_c)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for iz in range(rows):
-		var r0: PackedVector3Array = verts[iz]
-		var r1: PackedVector3Array = verts[iz + 1]
-		var c0: PackedColorArray = vcols[iz]
-		var c1: PackedColorArray = vcols[iz + 1]
-		var v0: float = float(iz) / float(rows)
-		var v1: float = float(iz + 1) / float(rows)
 		for ix in range(cols):
-			var u0: float = float(ix) / float(cols)
-			var u1: float = float(ix + 1) / float(cols)
 			_add_quad_oriented(
-				st,
-				r0[ix], r0[ix + 1], r1[ix + 1], r1[ix],
-				Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1),
-				c0[ix], c0[ix + 1], c1[ix + 1], c1[ix],
+				st, verts[iz][ix], verts[iz][ix + 1], verts[iz + 1][ix + 1], verts[iz + 1][ix],
+				Vector2(float(ix) / float(cols), float(iz) / float(rows)),
+				Vector2(float(ix + 1) / float(cols), float(iz) / float(rows)),
+				Vector2(float(ix + 1) / float(cols), float(iz + 1) / float(rows)),
+				Vector2(float(ix) / float(cols), float(iz + 1) / float(rows)),
+				vcols[iz][ix], vcols[iz][ix + 1], vcols[iz + 1][ix + 1], vcols[iz + 1][ix],
 				Vector3.UP
 			)
-
 	st.index()
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
+
+
+static func _emit_pine_pad(st: SurfaceTool, center: Vector3, rx: float, rz: float, h: float, rng: RandomNumberGenerator, c_bot: Color, c_top: Color) -> void:
+	# Sculpted organic 3-tier domed Sumi-e pine foliage cluster (eliminates flat UFO pancakes!).
+	var a0: float = rng.randf_range(0.0, PI)
+	_add_sculpted_blob(st, center + Vector3(0.0, h * 0.30, 0.0), Vector3(rx * 0.96, h * 1.15, rz * 0.90), 3, 7, 0.22, rng, c_top, c_bot, true)
+	_add_sculpted_blob(st, center + Vector3(rx * 0.42 * cos(a0), h * 0.08, rz * 0.36 * sin(a0)), Vector3(rx * 0.62, h * 0.88, rz * 0.58), 3, 6, 0.20, rng, c_top, c_bot, true)
+	_add_sculpted_blob(st, center + Vector3(-rx * 0.34 * cos(a0), h * 0.52, -rz * 0.30 * sin(a0)), Vector3(rx * 0.54, h * 0.78, rz * 0.48), 3, 6, 0.18, rng, c_top.lightened(0.06), c_bot, true)
+
+
+static func build_pine_variant_parts(seed_val: int, height: float = 5.4, gnarl: float = 1.0) -> Dictionary:
+	var k_t := "pine_v_trunk_%d_%.1f" % [seed_val, height]
+	var k_n := "pine_v_needles_%d_%.1f" % [seed_val, height]
+	var ct: ArrayMesh = _get_cached_mesh(k_t)
+	var cn: ArrayMesh = _get_cached_mesh(k_n)
+	if ct != null and cn != null:
+		return {"trunk": ct, "needles": cn}
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed_val) * 4093 + 17
+
+	var st_t := SurfaceTool.new()
+	st_t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_n := SurfaceTool.new()
+	st_n.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Weight encoding for wind-sway materials (COLOR.r=wind, COLOR.g=0, COLOR.b=AO)
+	var bark_lo := Color(0.0, 0.0, 0.26, 1.0)
+	var bark_hi := Color(0.18, 0.0, 0.68, 1.0)
+	var leaf_lo := Color(0.55, 0.0, 0.30, 1.0)
+	var leaf_hi := Color(1.0, 0.0, 0.68, 1.0)
+
+	var lean_x: float = rng.randf_range(-0.85, 0.85) * gnarl
+	var lean_z: float = rng.randf_range(-0.65, 0.65) * gnarl
+	var ctrl: Array[Vector3] = [
+		Vector3(0.0, -0.18, 0.0),
+		Vector3(lean_x * 0.42, height * 0.28, -lean_z * 0.35),
+		Vector3(-lean_x * 0.28, height * 0.62, lean_z * 0.45),
+		Vector3(lean_x * 0.55, height * 0.96, lean_z * 0.15),
+	]
+	var spine: PackedVector3Array = _sample_catmull_rom(ctrl, 9)
+	var radii := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for i in range(spine.size()):
+		var t: float = float(i) / float(spine.size() - 1)
+		var r: float = lerpf(0.32, 0.065, pow(t, 0.78))
+		if i == 0:
+			r *= 1.38
+		radii.append(r)
+		cols.append(bark_lo.lerp(bark_hi, t))
+	_add_tapered_tube(st_t, spine, radii, cols, 6, true, true)
+
+	# 3 buttress surface roots
+	for rt_i in range(3):
+		var ra: float = float(rt_i) * 2.1 + rng.randf_range(-0.3, 0.3)
+		var rdir := Vector3(cos(ra), 0.0, sin(ra))
+		var r_pts := PackedVector3Array([Vector3(0.0, 0.34, 0.0) + rdir * 0.14, rdir * 0.55 + Vector3(0.0, 0.08, 0.0), rdir * 0.95 + Vector3(0.0, -0.12, 0.0)])
+		_add_tapered_tube(st_t, r_pts, PackedFloat32Array([0.14, 0.09, 0.03]), PackedColorArray([bark_lo, bark_lo, bark_lo]), 4, false, true)
+
+	# 4 bent calligraphic boughs + layered Sumi-e faceted needle pads
+	var bh: Array[float] = [0.46, 0.64, 0.80, 0.95]
+	for b_idx in range(bh.size()):
+		var idx_f: float = bh[b_idx] * float(spine.size() - 1)
+		var i0: int = clampi(int(floor(idx_f)), 0, spine.size() - 2)
+		var orig: Vector3 = spine[i0].lerp(spine[i0 + 1], idx_f - float(i0))
+		var ang: float = float(b_idx) * 1.78 + rng.randf_range(-0.35, 0.35)
+		var reach: float = lerpf(2.2, 1.15, float(b_idx) / 3.0) * rng.randf_range(0.88, 1.15)
+		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var b_pts := PackedVector3Array([orig, orig + dir * (reach * 0.52) + Vector3(0.0, 0.22, 0.0), orig + dir * reach + Vector3(0.0, 0.12, 0.0)])
+		_add_tapered_tube(st_t, b_pts, PackedFloat32Array([0.10, 0.06, 0.025]), PackedColorArray([bark_lo, bark_hi, bark_hi]), 4, false, true)
+		var ps: float = lerpf(1.18, 0.82, float(b_idx) / 3.0)
+		_emit_pine_pad(st_n, b_pts[2] + Vector3(0.0, 0.10, 0.0), 1.18 * ps, 0.96 * ps, 0.42 * ps, rng, leaf_lo, leaf_hi)
+
+	_emit_pine_pad(st_n, spine[spine.size() - 1] + Vector3(0.0, 0.16, 0.0), 1.28, 1.08, 0.46, rng, leaf_lo, leaf_hi)
+
+	st_t.index()
+	st_t.generate_normals()
+	st_n.index()
+	st_n.generate_normals()
+	return {
+		"trunk": _store_cached_mesh(k_t, st_t.commit()),
+		"needles": _store_cached_mesh(k_n, st_n.commit()),
+	}
 
 
 static func build_gnarled_pine_mesh(seed_val: int) -> ArrayMesh:
@@ -597,103 +753,49 @@ static func build_gnarled_pine_mesh(seed_val: int) -> ArrayMesh:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(seed_val) * 4093 + 17
-
-	var bark_base := Color("#23292b")
-	var bark_upper := Color("#363e40")
-	var needle_dark := Color("#243632")
-	var needle_light := Color("#465d54")
+	var bark_base := Color("#3a3f45")
+	var bark_upper := Color("#54524c")
+	var needle_dark := Color("#3b4d44")
+	var needle_light := Color("#5e7a6b")
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Curved, wind-sculpted calligraphic trunk.
-	var total_h: float = rng.randf_range(4.1, 5.2)
-	var lean_x: float = rng.randf_range(-0.65, 0.65)
+	var total_h: float = rng.randf_range(4.4, 5.6)
+	var lean_x: float = rng.randf_range(-0.68, 0.68)
 	var lean_z: float = rng.randf_range(-0.55, 0.55)
-	var trunk_pts := PackedVector3Array()
-	var trunk_rad := PackedFloat32Array()
-	var trunk_col := PackedColorArray()
-	var segs: int = 8
-	for i in range(segs):
-		var t: float = float(i) / float(segs - 1)
-		var y: float = lerpf(-0.18, total_h, t)
-		var sway: float = sin(t * PI * 1.15) * 0.52
-		var px: float = lean_x * t + sway * (1.0 if lean_x >= 0.0 else -1.0)
-		var pz: float = lean_z * t + cos(t * PI) * 0.16 - 0.16
-		trunk_pts.append(Vector3(px, y, pz))
-		var r: float = lerpf(0.32, 0.075, pow(t, 0.78))
+	var ctrl: Array[Vector3] = [
+		Vector3(0.0, -0.18, 0.0),
+		Vector3(lean_x * 0.45, total_h * 0.30, -lean_z * 0.35),
+		Vector3(-lean_x * 0.25, total_h * 0.64, lean_z * 0.42),
+		Vector3(lean_x * 0.50, total_h * 0.96, lean_z * 0.14),
+	]
+	var spine: PackedVector3Array = _sample_catmull_rom(ctrl, 8)
+	var rads := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for i in range(spine.size()):
+		var t: float = float(i) / float(spine.size() - 1)
+		var r: float = lerpf(0.32, 0.07, pow(t, 0.78))
 		if i == 0:
-			r *= 1.38
-		trunk_rad.append(r)
-		trunk_col.append(bark_base.lerp(bark_upper, t))
-	_add_tapered_tube(st, trunk_pts, trunk_rad, trunk_col, 7, true, true)
+			r *= 1.35
+		rads.append(r)
+		cols.append(bark_base.lerp(bark_upper, t))
+	_add_tapered_tube(st, spine, rads, cols, 6, true, true)
 
-	# 4 bent calligraphic boughs + flat-bottomed tiered Sumi-e needle pads.
-	var branch_heights: Array[float] = [0.46, 0.62, 0.78, 0.94]
+	var branch_heights: Array[float] = [0.46, 0.64, 0.80, 0.95]
 	for b_idx in range(branch_heights.size()):
-		var bt: float = branch_heights[b_idx]
-		var idx_f: float = bt * float(segs - 1)
-		var i0: int = clampi(int(floor(idx_f)), 0, segs - 2)
-		var frac: float = idx_f - float(i0)
-		var origin: Vector3 = trunk_pts[i0].lerp(trunk_pts[i0 + 1], frac)
-		var ang: float = float(b_idx) * 1.72 + rng.randf_range(-0.35, 0.35)
-		var reach: float = lerpf(2.05, 1.05, float(b_idx) / 3.0) * rng.randf_range(0.88, 1.14)
+		var idx_f: float = branch_heights[b_idx] * float(spine.size() - 1)
+		var i0: int = clampi(int(floor(idx_f)), 0, spine.size() - 2)
+		var origin: Vector3 = spine[i0].lerp(spine[i0 + 1], idx_f - float(i0))
+		var ang: float = float(b_idx) * 1.74 + rng.randf_range(-0.35, 0.35)
+		var reach: float = lerpf(2.1, 1.1, float(b_idx) / 3.0) * rng.randf_range(0.88, 1.14)
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
+		var b_pts := PackedVector3Array([origin, origin + dir * (reach * 0.52) + Vector3(0.0, 0.18, 0.0), origin + dir * reach + Vector3(0.0, 0.12, 0.0)])
+		_add_tapered_tube(st, b_pts, PackedFloat32Array([0.10, 0.06, 0.025]), PackedColorArray([bark_base, bark_upper, bark_upper]), 4, false, true)
+		var ps: float = lerpf(1.12, 0.80, float(b_idx) / 3.0)
+		_emit_pine_pad(st, b_pts[2] + Vector3(0.0, 0.12, 0.0), 1.12 * ps, 0.92 * ps, 0.40 * ps, rng, needle_dark, needle_light)
 
-		var b_pts := PackedVector3Array([
-			origin,
-			origin + dir * (reach * 0.42) + Vector3(0.0, 0.18, 0.0),
-			origin + dir * (reach * 0.82) + Vector3(0.0, 0.04, 0.0),
-			origin + dir * reach + Vector3(0.0, 0.16, 0.0),
-		])
-		var b_rad := PackedFloat32Array([0.11, 0.075, 0.05, 0.025])
-		var b_col := PackedColorArray([bark_base, bark_upper, bark_upper, bark_base])
-		_add_tapered_tube(st, b_pts, b_rad, b_col, 5, false, true)
-
-		# Tiered Sumi-e flat-bottom pine needle cloud at branch tip and elbow.
-		var pad_center: Vector3 = b_pts[3] + Vector3(0.0, 0.14, 0.0)
-		var pad_scale: float = lerpf(1.15, 0.82, float(b_idx) / 3.0)
-		_add_sculpted_blob(
-			st,
-			pad_center,
-			Vector3(1.12 * pad_scale, 0.38 * pad_scale, 0.96 * pad_scale),
-			4,
-			8,
-			0.18,
-			rng,
-			needle_light,
-			needle_dark,
-			true
-		)
-		var sub_pad: Vector3 = b_pts[2] + Vector3(0.0, 0.20, 0.0)
-		_add_sculpted_blob(
-			st,
-			sub_pad,
-			Vector3(0.74 * pad_scale, 0.28 * pad_scale, 0.68 * pad_scale),
-			4,
-			7,
-			0.16,
-			rng,
-			needle_light.lightened(0.08),
-			needle_dark,
-			true
-		)
-
-	# Crown canopy pad resting atop the gnarled summit.
-	var crown_pos: Vector3 = trunk_pts[segs - 1] + Vector3(0.0, 0.18, 0.0)
-	_add_sculpted_blob(
-		st,
-		crown_pos,
-		Vector3(1.22, 0.42, 1.08),
-		4,
-		8,
-		0.16,
-		rng,
-		needle_light.lightened(0.10),
-		needle_dark,
-		true
-	)
-
+	_emit_pine_pad(st, spine[spine.size() - 1] + Vector3(0.0, 0.16, 0.0), 1.24, 1.05, 0.44, rng, needle_dark, needle_light.lightened(0.06))
 	st.index()
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
@@ -707,70 +809,39 @@ static func build_bamboo_cluster_mesh(seed_val: int) -> ArrayMesh:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(seed_val) * 3571 + 43
-
-	var stalk_dark := Color("#2a3a34")
-	var stalk_mid := Color("#465b51")
-	var node_ring := Color("#23302b")
-	var leaf_dark := Color("#23352f")
-	var leaf_tip := Color("#546b5f")
+	var stalk_dark := Color("#36453f")
+	var stalk_mid := Color("#53695f")
+	var leaf_dark := Color("#31443c")
+	var leaf_tip := Color("#5e7a6b")
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var stalk_count: int = 6
-	for k in range(stalk_count):
-		var ring_ang: float = (float(k) / float(stalk_count)) * TAU + rng.randf_range(-0.22, 0.22)
-		var ring_r: float = rng.randf_range(0.14, 0.46)
+	for k in range(5):
+		var ring_ang: float = (float(k) / 5.0) * TAU + rng.randf_range(-0.22, 0.22)
+		var ring_r: float = rng.randf_range(0.14, 0.44)
 		var base := Vector3(cos(ring_ang) * ring_r, -0.08, sin(ring_ang) * ring_r)
-		var total_h: float = rng.randf_range(3.8, 5.8)
+		var total_h: float = rng.randf_range(3.8, 5.6)
 		var bend_dir := Vector3(cos(ring_ang + 0.35), 0.0, sin(ring_ang + 0.35)).normalized()
-		var bend_amt: float = rng.randf_range(0.32, 0.78)
-		var base_rad: float = rng.randf_range(0.052, 0.078)
-
+		var bend_amt: float = rng.randf_range(0.32, 0.72)
+		var base_rad: float = rng.randf_range(0.052, 0.075)
 		var pts := PackedVector3Array()
 		var rads := PackedFloat32Array()
 		var cols := PackedColorArray()
-		var joints: int = 6
-		for j in range(joints + 1):
-			var t: float = float(j) / float(joints)
-			var y: float = lerpf(base.y, total_h, t)
-			var curve: float = t * t * bend_amt
-			var p: Vector3 = Vector3(base.x, y, base.z) + bend_dir * curve
-			var r: float = lerpf(base_rad, base_rad * 0.44, t)
+		for j in range(6):
+			var t: float = float(j) / 5.0
+			var p: Vector3 = Vector3(base.x, lerpf(base.y, total_h, t), base.z) + bend_dir * (t * t * bend_amt)
 			pts.append(p)
-			rads.append(r)
+			rads.append(lerpf(base_rad, base_rad * 0.44, t))
 			cols.append(stalk_dark.lerp(stalk_mid, t))
-			# Subtle bamboo culm internode bulge.
-			if j > 0 and j < joints:
-				pts.append(p + Vector3(0.0, 0.035, 0.0))
-				rads.append(r * 1.24)
-				cols.append(node_ring)
-				pts.append(p + Vector3(0.0, 0.075, 0.0))
-				rads.append(r * 0.98)
-				cols.append(stalk_dark.lerp(stalk_mid, t))
-
-			# Calligraphic leaf blades sprouting from upper nodes.
 			if j >= 3:
-				var leaf_num: int = 3 if j < joints else 4
-				for lf in range(leaf_num):
-					var l_ang: float = ring_ang + float(lf) * 2.05 + rng.randf_range(-0.4, 0.4)
-					var l_dir := Vector3(cos(l_ang), rng.randf_range(-0.18, 0.25), sin(l_ang)).normalized()
+				for lf in range(3):
+					var l_ang: float = ring_ang + float(lf) * 2.08 + rng.randf_range(-0.4, 0.4)
+					var l_dir := Vector3(cos(l_ang), rng.randf_range(-0.16, 0.24), sin(l_ang)).normalized()
 					var l_right: Vector3 = l_dir.cross(Vector3.UP).normalized()
 					if l_right.length_squared() < 1e-4:
 						l_right = Vector3.RIGHT
-					_add_leaf_blade(
-						st,
-						p + Vector3(0.0, 0.04, 0.0),
-						l_dir,
-						l_right,
-						rng.randf_range(0.55, 0.92),
-						rng.randf_range(0.11, 0.17),
-						leaf_dark,
-						leaf_tip
-					)
-
-		_add_tapered_tube(st, pts, rads, cols, 6, true, true)
-
+					_add_leaf_blade(st, p + Vector3(0.0, 0.04, 0.0), l_dir, l_right, rng.randf_range(0.55, 0.90), rng.randf_range(0.11, 0.16), leaf_dark, leaf_tip)
+		_add_tapered_tube(st, pts, rads, cols, 5, true, true)
 	st.index()
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
@@ -784,49 +855,95 @@ static func build_organic_rock_mesh(seed_val: int, scale_vec: Vector3 = Vector3.
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(seed_val) * 6131 + 29
-
 	var rock_base := Color("#b7b6ac")
-	var rock_dark := Color("#394448")
+	var rock_dark := Color("#465054")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	# Primary chiseled angular boulder seated slightly below y=0.
-	var main_radii := Vector3(0.95 * scale_vec.x, 0.68 * scale_vec.y, 0.84 * scale_vec.z)
-	_add_sculpted_blob(
-		st,
-		Vector3(0.0, 0.36 * scale_vec.y, 0.0),
-		main_radii,
-		5,
-		8,
-		0.24,
-		rng,
-		rock_dark,
-		rock_base,
-		true
-	)
-
-	# Secondary nested shoulder crag for authentic asymmetric Sumi-e rock grouping.
-	var sub_offset := Vector3(
-		rng.randf_range(0.32, 0.56) * scale_vec.x * (1.0 if rng.randf() > 0.5 else -1.0),
-		0.24 * scale_vec.y,
-		rng.randf_range(-0.32, 0.32) * scale_vec.z
-	)
-	_add_sculpted_blob(
-		st,
-		sub_offset,
-		Vector3(0.54 * scale_vec.x, 0.42 * scale_vec.y, 0.48 * scale_vec.z),
-		4,
-		7,
-		0.22,
-		rng,
-		rock_dark.darkened(0.12),
-		rock_base,
-		true
-	)
-
-	# Crisp chiseled brush facets (no st.index() smoothing so rock planes look brush-stroked).
+	_add_sculpted_blob(st, Vector3(0.0, 0.36 * scale_vec.y, 0.0), Vector3(0.95 * scale_vec.x, 0.68 * scale_vec.y, 0.84 * scale_vec.z), 4, 7, 0.24, rng, rock_dark, rock_base, true)
+	var sub_offset := Vector3(rng.randf_range(0.32, 0.56) * scale_vec.x * (1.0 if rng.randf() > 0.5 else -1.0), 0.24 * scale_vec.y, rng.randf_range(-0.32, 0.32) * scale_vec.z)
+	_add_sculpted_blob(st, sub_offset, Vector3(0.54 * scale_vec.x, 0.42 * scale_vec.y, 0.48 * scale_vec.z), 3, 6, 0.22, rng, rock_dark.darkened(0.10), rock_base, true)
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
+
+
+static func build_wind_gate_parts(width: float = 5.4, height: float = 5.0) -> Dictionary:
+	var ks := "wgate_s_%.1f_%.1f" % [width, height]
+	var kb := "wgate_b_%.1f_%.1f" % [width, height]
+	var kl := "wgate_l_%.1f_%.1f" % [width, height]
+	var cs: ArrayMesh = _get_cached_mesh(ks)
+	var cb: ArrayMesh = _get_cached_mesh(kb)
+	var cl: ArrayMesh = _get_cached_mesh(kl)
+	if cs != null and cb != null and cl != null:
+		return {"stone": cs, "banners": cb, "bells": cl}
+
+	var st_s := SurfaceTool.new()
+	st_s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_b := SurfaceTool.new()
+	st_b.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_l := SurfaceTool.new()
+	st_l.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var half_span: float = width * 0.42
+	var col_r: float = clampf(width * 0.046, 0.16, 0.26)
+	var w_lo := Color(0.0, 0.0, 0.38, 1.0)
+	var w_hi := Color(0.0, 0.0, 0.94, 1.0)
+
+	for side_idx in range(2):
+		var sgn: float = -1.0 if side_idx == 0 else 1.0
+		var sx: float = sgn * half_span
+		_add_prism_segment(st_s, Vector3(sx, -0.08, 0.0), Vector3(sx, 0.52, 0.0), col_r * 1.7, col_r * 1.7, col_r * 1.25, col_r * 1.25, 8, w_lo, w_hi, PI * 0.125)
+		var p_pts := PackedVector3Array([Vector3(sx, 0.44, 0.0), Vector3(sx - sgn * 0.10, height * 0.54, 0.0), Vector3(sx - sgn * 0.20, height * 0.95, 0.0)])
+		_add_tapered_tube(st_s, p_pts, PackedFloat32Array([col_r * 1.06, col_r * 0.96, col_r * 0.88]), PackedColorArray([w_lo, w_hi, w_hi]), 8, false, true)
+
+	var nuki_y: float = height * 0.76
+	_add_oriented_box(st_s, Vector3(0.0, nuki_y, 0.0), Vector3(width * 0.58, 0.14, 0.12), Basis.IDENTITY, w_lo, w_hi)
+	_add_oriented_box(st_s, Vector3(0.0, height * 0.86, 0.0), Vector3(0.28, height * 0.10, 0.14), Basis.IDENTITY, w_lo, w_hi)
+
+	var segs: int = 12
+	var span_half: float = width * 0.70
+	var k_pts := PackedVector3Array()
+	var k_rads := PackedFloat32Array()
+	var k_cols := PackedColorArray()
+	for i in range(segs + 1):
+		var u: float = (float(i) / float(segs)) * 2.0 - 1.0
+		k_pts.append(Vector3(u * span_half, height * 0.95 + pow(absf(u), 2.3) * (height * 0.12), 0.0))
+		k_rads.append(lerpf(0.24, 0.16, absf(u)))
+		k_cols.append(w_hi)
+	_add_tapered_tube(st_s, k_pts, k_rads, k_cols, 6, true, true)
+
+	# 4 tattered vermilion wind banners hanging from the lower beam (COLOR.r=1 at bottom!)
+	var bx_list: Array[float] = [-half_span * 0.76, -half_span * 0.34, half_span * 0.34, half_span * 0.76]
+	for bi in range(bx_list.size()):
+		var bx: float = bx_list[bi]
+		var blen: float = 1.65 + float(bi % 2) * 0.32
+		var hw: float = 0.18
+		for r in range(4):
+			var t0: float = float(r) / 4.0
+			var t1: float = float(r + 1) / 4.0
+			var y0: float = nuki_y - 0.12 - t0 * blen
+			var y1: float = nuki_y - 0.12 - t1 * blen
+			var c0 := Color(t0, 0.0, 0.85, 1.0)
+			var c1 := Color(t1, 0.0, 0.72, 1.0)
+			var tip_cut: float = (0.08 if r == 3 else 0.0)
+			var p00 := Vector3(bx - hw, y0, 0.14)
+			var p10 := Vector3(bx + hw, y0, 0.14)
+			var p11 := Vector3(bx + hw * (0.85 if r == 3 else 1.0), y1 + tip_cut, 0.14)
+			var p01 := Vector3(bx - hw, y1 - tip_cut, 0.14)
+			_add_quad_oriented(st_b, p00, p10, p11, p01, Vector2(0.0, t0), Vector2(1.0, t0), Vector2(1.0, t1), Vector2(0.0, t1), c0, c0, c1, c1, Vector3.BACK)
+			_add_quad_oriented(st_b, p10, p00, p01, p11, Vector2(1.0, t0), Vector2(0.0, t0), Vector2(0.0, t1), Vector2(1.0, t1), c0, c0, c1, c1, Vector3.FORWARD)
+
+	# 3 jade wind bells beneath lower beam
+	for lx: float in [-half_span * 0.54, 0.0, half_span * 0.54]:
+		_add_wind_bell(st_l, Vector3(lx, nuki_y - 0.16, 0.0), 1.08)
+
+	st_s.generate_normals()
+	st_b.generate_normals()
+	st_l.generate_normals()
+	return {
+		"stone": _store_cached_mesh(ks, st_s.commit()),
+		"banners": _store_cached_mesh(kb, st_b.commit()),
+		"bells": _store_cached_mesh(kl, st_l.commit()),
+	}
 
 
 static func build_torii_arch_mesh(width: float = 4.4, height: float = 4.2) -> ArrayMesh:
@@ -836,89 +953,37 @@ static func build_torii_arch_mesh(width: float = 4.4, height: float = 4.2) -> Ar
 		return cached
 
 	var stone_col := Color("#434b4d")
-	var pillar_col := Color("#2c3235")
-	var cinnabar_dark := Color("#7d2e21")
-	var cinnabar_wash := Color("#9e3c2a")
-	var cap_ink := Color("#1e2326")
+	var pillar_col := Color("#3a3f45")
+	var cinnabar_dark := Color("#8a3126")
+	var cinnabar_wash := Color("#a83b2e")
+	var cap_ink := Color("#2f343a")
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
 	var half_span: float = width * 0.42
 	var col_r: float = clampf(width * 0.045, 0.14, 0.24)
 	var top_inward: float = width * 0.032
 
-	# Left & Right tapered inward-leaning pillars (Hashira) + stone bases (Kamebara).
 	for side_idx in range(2):
 		var side_sign: float = -1.0 if side_idx == 0 else 1.0
 		var sx: float = side_sign * half_span
-		_add_prism_segment(
-			st,
-			Vector3(sx, -0.05, 0.0),
-			Vector3(sx, 0.46, 0.0),
-			col_r * 1.65, col_r * 1.65,
-			col_r * 1.25, col_r * 1.25,
-			8,
-			stone_col.darkened(0.18),
-			stone_col,
-			PI * 0.125
-		)
-		var p_pts := PackedVector3Array([
-			Vector3(sx, 0.40, 0.0),
-			Vector3(sx - side_sign * top_inward * 0.5, height * 0.55, 0.0),
-			Vector3(sx - side_sign * top_inward, height * 0.94, 0.0),
-		])
-		var p_rads := PackedFloat32Array([col_r * 1.06, col_r * 0.96, col_r * 0.88])
-		var p_cols := PackedColorArray([pillar_col, cinnabar_dark, cinnabar_wash])
-		_add_tapered_tube(st, p_pts, p_rads, p_cols, 10, false, true)
+		_add_prism_segment(st, Vector3(sx, -0.05, 0.0), Vector3(sx, 0.46, 0.0), col_r * 1.65, col_r * 1.65, col_r * 1.25, col_r * 1.25, 8, stone_col.darkened(0.16), stone_col, PI * 0.125)
+		_add_tapered_tube(st, PackedVector3Array([Vector3(sx, 0.40, 0.0), Vector3(sx - side_sign * top_inward * 0.5, height * 0.55, 0.0), Vector3(sx - side_sign * top_inward, height * 0.94, 0.0)]), PackedFloat32Array([col_r * 1.06, col_r * 0.96, col_r * 0.88]), PackedColorArray([pillar_col, cinnabar_dark, cinnabar_wash]), 8, false, true)
 
-	# Lower tie beam (Nuki) piercing both pillars with calligraphic wedges.
-	var nuki_y: float = height * 0.77
-	_add_oriented_box(
-		st,
-		Vector3(0.0, nuki_y, 0.0),
-		Vector3(width * 0.56, 0.13, 0.11),
-		Basis.IDENTITY,
-		cinnabar_dark,
-		cinnabar_wash
-	)
-	# Central plaque strut (Gakuzuka).
-	_add_oriented_box(
-		st,
-		Vector3(0.0, height * 0.86, 0.0),
-		Vector3(0.24, height * 0.09, 0.13),
-		Basis.IDENTITY,
-		cap_ink,
-		cinnabar_dark
-	)
+	_add_oriented_box(st, Vector3(0.0, height * 0.77, 0.0), Vector3(width * 0.56, 0.13, 0.11), Basis.IDENTITY, cinnabar_dark, cinnabar_wash)
+	_add_oriented_box(st, Vector3(0.0, height * 0.86, 0.0), Vector3(0.24, height * 0.09, 0.13), Basis.IDENTITY, cap_ink, cinnabar_dark)
 
-	# Swept upturned double top lintel (Kasagi + Shimaki) sculpted via curved arc.
-	var segs: int = 14
+	var segs: int = 12
 	var span_half: float = width * 0.68
-	var kasagi_pts := PackedVector3Array()
-	var kasagi_rads := PackedFloat32Array()
-	var kasagi_cols := PackedColorArray()
+	var k_pts := PackedVector3Array()
+	var k_rads := PackedFloat32Array()
+	var k_cols := PackedColorArray()
 	for i in range(segs + 1):
 		var u: float = (float(i) / float(segs)) * 2.0 - 1.0
-		var x: float = u * span_half
-		var curve_y: float = height * 0.95 + pow(absf(u), 2.4) * (height * 0.11)
-		kasagi_pts.append(Vector3(x, curve_y, 0.0))
-		kasagi_rads.append(lerpf(0.22, 0.15, absf(u)))
-		kasagi_cols.append(cap_ink if absf(u) > 0.68 else cinnabar_wash)
-	_add_tapered_tube(st, kasagi_pts, kasagi_rads, kasagi_cols, 6, true, true)
-
-	# Dark ink roof crest bar resting along the kasagi ridge.
-	var crest_pts := PackedVector3Array()
-	var crest_rads := PackedFloat32Array()
-	var crest_cols := PackedColorArray()
-	for i in range(segs + 1):
-		var u: float = (float(i) / float(segs)) * 2.0 - 1.0
-		var x: float = u * (span_half * 1.03)
-		var curve_y: float = height * 0.95 + 0.15 + pow(absf(u), 2.4) * (height * 0.125)
-		crest_pts.append(Vector3(x, curve_y, 0.0))
-		crest_rads.append(lerpf(0.14, 0.10, absf(u)))
-		crest_cols.append(cap_ink)
-	_add_tapered_tube(st, crest_pts, crest_rads, crest_cols, 4, true, true)
+		k_pts.append(Vector3(u * span_half, height * 0.95 + pow(absf(u), 2.4) * (height * 0.11), 0.0))
+		k_rads.append(lerpf(0.22, 0.15, absf(u)))
+		k_cols.append(cap_ink if absf(u) > 0.68 else cinnabar_wash)
+	_add_tapered_tube(st, k_pts, k_rads, k_cols, 6, true, true)
 
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
@@ -930,35 +995,165 @@ static func build_lantern_mesh() -> ArrayMesh:
 	if cached != null:
 		return cached
 
-	var stone_dark := Color("#3d4547")
-	var stone_light := Color("#8d8f86")
-	var ember_core := Color("#c6482d")
-	var ember_top := Color("#e79a55")
+	var stone_dark := Color("#42494d")
+	var stone_light := Color("#8d8e84")
+	var ember_core := Color("#c6985e")
+	var ember_top := Color("#e7d39c")
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	# Hexagonal stepped stone base (Kiso).
 	_add_prism_segment(st, Vector3(0.0, -0.04, 0.0), Vector3(0.0, 0.22, 0.0), 0.44, 0.44, 0.36, 0.36, 6, stone_dark, stone_light)
-	# Waisted shaft (Sao).
 	_add_prism_segment(st, Vector3(0.0, 0.22, 0.0), Vector3(0.0, 0.88, 0.0), 0.17, 0.17, 0.15, 0.15, 6, stone_dark, stone_light)
-	# Middle lotus platform (Chudai).
 	_add_prism_segment(st, Vector3(0.0, 0.88, 0.0), Vector3(0.0, 1.04, 0.0), 0.19, 0.19, 0.38, 0.38, 6, stone_dark, stone_light)
-
-	# Glowing crimson-amber firebox core + 4 corner stone mullions.
-	_add_prism_segment(st, Vector3(0.0, 1.04, 0.0), Vector3(0.0, 1.38, 0.0), 0.18, 0.18, 0.18, 0.18, 6, ember_core, ember_top)
+	_add_prism_segment(st, Vector3(0.0, 1.04, 0.0), Vector3(0.0, 1.38, 0.0), 0.15, 0.15, 0.15, 0.15, 6, ember_core, ember_top)
 	for c in range(4):
 		var ang: float = float(c) * (PI * 0.5) + PI * 0.25
-		var mx: float = cos(ang) * 0.26
-		var mz: float = sin(ang) * 0.26
-		_add_prism_segment(st, Vector3(mx, 1.04, mz), Vector3(mx, 1.40, mz), 0.045, 0.045, 0.045, 0.045, 4, stone_dark, stone_light)
-
-	# Curved hexagonal pagoda roof (Kasa).
-	_add_prism_segment(st, Vector3(0.0, 1.38, 0.0), Vector3(0.0, 1.56, 0.0), 0.54, 0.54, 0.24, 0.24, 6, stone_dark.darkened(0.15), stone_light)
+		_add_prism_segment(st, Vector3(cos(ang) * 0.26, 1.04, sin(ang) * 0.26), Vector3(cos(ang) * 0.26, 1.40, sin(ang) * 0.26), 0.045, 0.045, 0.045, 0.045, 4, stone_dark, stone_light)
+	_add_prism_segment(st, Vector3(0.0, 1.38, 0.0), Vector3(0.0, 1.56, 0.0), 0.56, 0.56, 0.24, 0.24, 6, stone_dark, stone_light)
 	_add_prism_segment(st, Vector3(0.0, 1.56, 0.0), Vector3(0.0, 1.66, 0.0), 0.24, 0.24, 0.11, 0.11, 6, stone_dark, stone_light)
-	# Lotus jewel finial (Hoju).
-	_add_prism_segment(st, Vector3(0.0, 1.66, 0.0), Vector3(0.0, 1.82, 0.0), 0.10, 0.10, 0.015, 0.015, 6, ember_core.darkened(0.25), stone_light)
+	_add_prism_segment(st, Vector3(0.0, 1.66, 0.0), Vector3(0.0, 1.82, 0.0), 0.10, 0.10, 0.015, 0.015, 6, stone_dark, stone_light)
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
 
+
+static func build_mural_stele_mesh() -> ArrayMesh:
+	var key := "mural_stele_v1"
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var stone_dark := Color("#464b4d")
+	var stone_mid := Color("#767a75")
+	var jade_relief := Color("#5e7a6b")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Stepped plinth + incense ledge
+	_add_oriented_box(st, Vector3(0.0, 0.18, 0.0), Vector3(1.55, 0.22, 0.72), Basis.IDENTITY, stone_dark, stone_mid)
+	_add_oriented_box(st, Vector3(0.0, 0.52, 0.0), Vector3(1.28, 0.16, 0.54), Basis.IDENTITY, stone_dark, stone_mid)
+	# Main tall monolith with fractured diagonal crest
+	_add_oriented_box(st, Vector3(-0.06, 1.98, 0.0), Vector3(1.06, 1.38, 0.28), Basis(Vector3.FORWARD, 0.02), stone_dark, stone_mid)
+	_add_oriented_box(st, Vector3(0.32, 3.36, 0.02), Vector3(0.56, 0.28, 0.26), Basis(Vector3.FORWARD, -0.18), stone_mid, stone_dark)
+	# Wind-arc relief & carved dragon-scar curve facing +Z
+	var arc_pts := PackedVector3Array()
+	for i in range(9):
+		var a: float = lerpf(-0.95, 0.95, float(i) / 8.0)
+		arc_pts.append(Vector3(sin(a) * 0.62, 2.05 + cos(a) * 0.58, 0.29))
+	_add_tapered_tube(st, arc_pts, PackedFloat32Array([0.04, 0.055, 0.065, 0.07, 0.07, 0.065, 0.06, 0.05, 0.03]), PackedColorArray([jade_relief, jade_relief, jade_relief, jade_relief, jade_relief, jade_relief, jade_relief, jade_relief, jade_relief]), 4, true, true)
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
+
+
+static func build_shrine_circular_arena_mesh(radius: float = 15.0) -> ArrayMesh:
+	var key := "circ_arena_%.1f" % radius
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 24
+	var top_col := Color("#8a877d")
+	var rim_col := Color("#5b6160")
+	var cliff_col := Color("#3f4548")
+	var center := Vector3(0.0, 0.0, 0.0)
+	var outer_pts := PackedVector3Array()
+	var skirt_pts := PackedVector3Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4421
+	for i in range(segs):
+		var ang: float = (float(i) / float(segs)) * TAU
+		var jag: float = 1.0 + sin(ang * 5.0) * 0.04 + cos(ang * 9.0) * 0.025
+		var r_top: float = radius * jag
+		outer_pts.append(Vector3(cos(ang) * r_top, 0.0, sin(ang) * r_top))
+		skirt_pts.append(Vector3(cos(ang) * (r_top * 0.78), -6.5 + rng.randf_range(-0.6, 0.5), sin(ang) * (r_top * 0.78)))
+
+	for i in range(segs):
+		var ni: int = (i + 1) % segs
+		_add_tri_oriented(st, center, outer_pts[ni], outer_pts[i], Vector2(0.5, 0.5), Vector2(cos(float(ni) / float(segs) * TAU) * 0.5 + 0.5, sin(float(ni) / float(segs) * TAU) * 0.5 + 0.5), Vector2(cos(float(i) / float(segs) * TAU) * 0.5 + 0.5, sin(float(i) / float(segs) * TAU) * 0.5 + 0.5), top_col, rim_col, rim_col, Vector3.UP)
+		_add_quad_oriented(st, outer_pts[i], outer_pts[ni], skirt_pts[ni], skirt_pts[i], Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0), rim_col, rim_col, cliff_col, cliff_col, Vector3(outer_pts[i].x, -0.35, outer_pts[i].z).normalized())
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
+
+
+static func build_wind_grass_blade_mesh() -> ArrayMesh:
+	var key := "wind_grass_tuft"
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c_bot := Color(0.0, 0.0, 0.35, 1.0)
+	var c_top := Color(1.0, 0.0, 0.92, 1.0)
+	for i in range(3):
+		var ang: float = float(i) * (TAU / 3.0)
+		var r := Vector3(cos(ang), 0.0, sin(ang)) * 0.14
+		var lean := Vector3(-sin(ang), 0.0, cos(ang)) * 0.12
+		var h: float = 0.42 + float(i % 2) * 0.14
+		_add_tri_oriented(st, -r, r, lean + Vector3(0.0, h, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(0.5, 0.0), c_bot, c_bot, c_top, Vector3(0.0, 0.2, 1.0))
+		_add_tri_oriented(st, r, -r, lean + Vector3(0.0, h, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0), Vector2(0.5, 0.0), c_bot, c_bot, c_top, Vector3(0.0, 0.2, -1.0))
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
+
+
+static func build_falling_leaf_mesh() -> ArrayMesh:
+	var key := "falling_leaf_sliver"
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Color(0.7, 0.0, 0.85, 1.0)
+	_emit_tri(st, Vector3(-0.08, 0.0, 0.0), Vector3(0.08, 0.0, -0.025), Vector3(0.06, 0.01, 0.035), Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(0.5, 1.0), c, c, c)
+	_emit_tri(st, Vector3(0.08, 0.0, -0.025), Vector3(-0.08, 0.0, 0.0), Vector3(0.06, 0.01, 0.035), Vector2(1.0, 0.0), Vector2(0.0, 0.0), Vector2(0.5, 1.0), c, c, c)
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
+
+
+static func build_brush_ground_arc_mesh(inner_r: float = 0.82, outer_r: float = 1.12, segs: int = 20) -> ArrayMesh:
+	var key := "brush_arc_%.2f_%.2f_%d" % [inner_r, outer_r, segs]
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Color(1.0, 1.0, 1.0, 1.0)
+	for i in range(segs):
+		var a0: float = (float(i) / float(segs)) * TAU
+		var a1: float = (float(i + 1) / float(segs)) * TAU
+		var w0: float = 0.85 + 0.15 * sin(a0 * 3.0)
+		var w1: float = 0.85 + 0.15 * sin(a1 * 3.0)
+		var p00 := Vector3(cos(a0) * inner_r, 0.0, sin(a0) * inner_r)
+		var p10 := Vector3(cos(a0) * lerpf(inner_r, outer_r, w0), 0.02, sin(a0) * lerpf(inner_r, outer_r, w0))
+		var p11 := Vector3(cos(a1) * lerpf(inner_r, outer_r, w1), 0.02, sin(a1) * lerpf(inner_r, outer_r, w1))
+		var p01 := Vector3(cos(a1) * inner_r, 0.0, sin(a1) * inner_r)
+		_add_quad_oriented(st, p00, p10, p11, p01, Vector2(float(i) / float(segs), 0.0), Vector2(float(i) / float(segs), 1.0), Vector2(float(i + 1) / float(segs), 1.0), Vector2(float(i + 1) / float(segs), 0.0), c, c, c, c, Vector3.UP)
+	st.generate_normals()
+	return _store_cached_mesh(key, st.commit())
+
+
+static func build_calligraphic_blade_mesh(length: float = 1.25, width: float = 0.42) -> ArrayMesh:
+	var key := "cal_blade_%.2f_%.2f" % [length, width]
+	var cached: ArrayMesh = _get_cached_mesh(key)
+	if cached != null:
+		return cached
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 8
+	var c := Color(1.0, 1.0, 1.0, 1.0)
+	for i in range(segs):
+		var t0: float = float(i) / float(segs)
+		var t1: float = float(i + 1) / float(segs)
+		var x0: float = (t0 - 0.5) * length
+		var x1: float = (t1 - 0.5) * length
+		var z0: float = -sin(t0 * PI) * width
+		var z1: float = -sin(t1 * PI) * width
+		var w0: float = sin(t0 * PI) * width * 0.65
+		var w1: float = sin(t1 * PI) * width * 0.65
+		_add_quad_oriented(st, Vector3(x0, 0.0, z0 + w0), Vector3(x0, 0.02, z0), Vector3(x1, 0.02, z1), Vector3(x1, 0.0, z1 + w1), Vector2(t0, 0.0), Vector2(t0, 1.0), Vector2(t1, 1.0), Vector2(t1, 0.0), c, c, c, c, Vector3.UP)
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
 
@@ -972,75 +1167,35 @@ static func build_ruined_pillar_mesh(broken_ratio: float = 0.7) -> ArrayMesh:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = roundi(clamped_ratio * 1000.0) * 911 + 7
-
 	var stone_base := Color("#8c8e85")
 	var stone_mid := Color("#4e585a")
-	var stone_crack := Color("#2a3134")
-
+	var stone_crack := Color("#31383c")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var total_h: float = 3.9 * clamped_ratio
-	# Stepped weathered plinth.
 	_add_prism_segment(st, Vector3(0.0, -0.06, 0.0), Vector3(0.0, 0.34, 0.0), 0.76, 0.76, 0.62, 0.62, 8, stone_base, stone_mid, PI * 0.125)
-
-	# Fluted octagonal shaft with jagged diagonal fractured top.
 	var sides: int = 8
 	var base_y: float = 0.34
 	var b_ring := PackedVector3Array()
 	var t_ring := PackedVector3Array()
 	b_ring.resize(sides)
 	t_ring.resize(sides)
-	var top_center := Vector3(0.0, total_h, 0.0)
 	var avg_top_y: float = 0.0
 	for s in range(sides):
 		var ang: float = (float(s) / float(sides)) * TAU
 		var flute: float = 0.50 if (s % 2 == 0) else 0.44
-		var diag_cut: float = sin(ang + 0.65) * 0.48 * (1.15 - clamped_ratio * 0.45)
-		var chip: float = rng.randf_range(-0.14, 0.14)
-		var ty: float = maxf(base_y + 0.45, total_h + diag_cut + chip)
+		var ty: float = maxf(base_y + 0.45, total_h + sin(ang + 0.65) * 0.48 * (1.15 - clamped_ratio * 0.45) + rng.randf_range(-0.14, 0.14))
 		b_ring[s] = Vector3(cos(ang) * flute, base_y, sin(ang) * flute)
 		t_ring[s] = Vector3(cos(ang) * (flute * 0.90), ty, sin(ang) * (flute * 0.90))
 		avg_top_y += ty
-	top_center.y = avg_top_y / float(sides) - 0.12
-
+	var top_center := Vector3(0.0, avg_top_y / float(sides) - 0.12, 0.0)
 	var shaft_mid := Vector3(0.0, (base_y + total_h) * 0.5, 0.0)
 	for s in range(sides):
 		var sn: int = (s + 1) % sides
 		var mid: Vector3 = (b_ring[s] + b_ring[sn] + t_ring[sn] + t_ring[s]) * 0.25
-		_add_quad_oriented(
-			st,
-			b_ring[s], b_ring[sn], t_ring[sn], t_ring[s],
-			Vector2(float(s) / float(sides), 0.0), Vector2(float(s + 1) / float(sides), 0.0),
-			Vector2(float(s + 1) / float(sides), 1.0), Vector2(float(s) / float(sides), 1.0),
-			stone_base, stone_base, stone_crack, stone_crack,
-			(mid - shaft_mid).normalized()
-		)
-		_add_tri_oriented(
-			st,
-			top_center, t_ring[sn], t_ring[s],
-			Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0),
-			stone_crack, stone_mid, stone_mid,
-			Vector3.UP
-		)
-
-	# Fallen rubble chunks resting around the base.
-	for r_idx in range(3):
-		var r_ang: float = float(r_idx) * 2.1 + 0.4
-		var r_pos := Vector3(cos(r_ang) * 0.72, 0.16, sin(r_ang) * 0.72)
-		_add_sculpted_blob(
-			st,
-			r_pos,
-			Vector3(0.28, 0.19, 0.24),
-			3,
-			6,
-			0.22,
-			rng,
-			stone_crack,
-			stone_base,
-			true
-		)
-
+		_add_quad_oriented(st, b_ring[s], b_ring[sn], t_ring[sn], t_ring[s], Vector2(float(s) / float(sides), 0.0), Vector2(float(s + 1) / float(sides), 0.0), Vector2(float(s + 1) / float(sides), 1.0), Vector2(float(s) / float(sides), 1.0), stone_base, stone_base, stone_crack, stone_crack, (mid - shaft_mid).normalized())
+		_add_tri_oriented(st, top_center, t_ring[sn], t_ring[s], Vector2(0.5, 0.5), Vector2(1.0, 1.0), Vector2(0.0, 1.0), stone_crack, stone_mid, stone_mid, Vector3.UP)
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
 
@@ -1055,73 +1210,37 @@ static func build_clockwork_ring_mesh(radius: float = 3.2, teeth: int = 12) -> A
 	var bronze_dark := Color("#35393b")
 	var bronze_mid := Color("#6b6355")
 	var seal_red := Color("#a83b28")
-
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
 	var inner_r: float = radius * 0.76
 	var outer_r: float = radius
 	var half_h: float = clampf(radius * 0.065, 0.12, 0.30)
 	var segs: int = safe_teeth * 2
-
-	# Outer beveled gear ring built segment by segment.
 	for i in range(segs):
 		var a0: float = (float(i) / float(segs)) * TAU
 		var a1: float = (float(i + 1) / float(segs)) * TAU
-		var ca0: float = cos(a0)
-		var sa0: float = sin(a0)
-		var ca1: float = cos(a1)
-		var sa1: float = sin(a1)
-		var amid: float = (a0 + a1) * 0.5
-		var rad_dir := Vector3(cos(amid), 0.0, sin(amid))
-
-		var ib0 := Vector3(ca0 * inner_r, -half_h, sa0 * inner_r)
-		var ib1 := Vector3(ca1 * inner_r, -half_h, sa1 * inner_r)
-		var it0 := Vector3(ca0 * inner_r, half_h, sa0 * inner_r)
-		var it1 := Vector3(ca1 * inner_r, half_h, sa1 * inner_r)
-		var ob0 := Vector3(ca0 * outer_r, -half_h, sa0 * outer_r)
-		var ob1 := Vector3(ca1 * outer_r, -half_h, sa1 * outer_r)
-		var ot0 := Vector3(ca0 * outer_r, half_h, sa0 * outer_r)
-		var ot1 := Vector3(ca1 * outer_r, half_h, sa1 * outer_r)
-
-		# Top, bottom, outer, inner faces.
+		var rad_dir := Vector3(cos((a0 + a1) * 0.5), 0.0, sin((a0 + a1) * 0.5))
+		var ib0 := Vector3(cos(a0) * inner_r, -half_h, sin(a0) * inner_r)
+		var ib1 := Vector3(cos(a1) * inner_r, -half_h, sin(a1) * inner_r)
+		var it0 := Vector3(cos(a0) * inner_r, half_h, sin(a0) * inner_r)
+		var it1 := Vector3(cos(a1) * inner_r, half_h, sin(a1) * inner_r)
+		var ob0 := Vector3(cos(a0) * outer_r, -half_h, sin(a0) * outer_r)
+		var ob1 := Vector3(cos(a1) * outer_r, -half_h, sin(a1) * outer_r)
+		var ot0 := Vector3(cos(a0) * outer_r, half_h, sin(a0) * outer_r)
+		var ot1 := Vector3(cos(a1) * outer_r, half_h, sin(a1) * outer_r)
 		_add_quad_oriented(st, it0, ot0, ot1, it1, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, bronze_mid, bronze_mid, bronze_mid, bronze_mid, Vector3.UP)
 		_add_quad_oriented(st, ib0, ib1, ob1, ob0, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, bronze_dark, bronze_dark, bronze_dark, bronze_dark, Vector3.DOWN)
 		_add_quad_oriented(st, ob0, ob1, ot1, ot0, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, bronze_dark, bronze_dark, bronze_mid, bronze_mid, rad_dir)
 		_add_quad_oriented(st, ib0, it0, it1, ib1, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, bronze_dark, bronze_mid, bronze_mid, bronze_dark, -rad_dir)
-
-	# Protruding trapezoidal gear teeth around the perimeter.
 	var tooth_len: float = radius * 0.16
 	var tooth_w: float = (TAU * outer_r / float(safe_teeth)) * 0.24
 	for t_idx in range(safe_teeth):
 		var ang: float = (float(t_idx) / float(safe_teeth)) * TAU
-		var rot := Basis(Vector3.UP, -ang)
-		var t_center := Vector3(cos(ang), 0.0, sin(ang)) * (outer_r + tooth_len * 0.46)
-		var col_t: Color = seal_red if (t_idx % 3 == 0) else bronze_mid
-		_add_oriented_box(
-			st,
-			t_center,
-			Vector3(tooth_len * 0.52, half_h * 0.86, tooth_w),
-			rot,
-			bronze_dark,
-			col_t
-		)
-
-	# 4 inner calligraphic clockwork spokes + central seal hub.
+		_add_oriented_box(st, Vector3(cos(ang), 0.0, sin(ang)) * (outer_r + tooth_len * 0.46), Vector3(tooth_len * 0.52, half_h * 0.86, tooth_w), Basis(Vector3.UP, -ang), bronze_dark, seal_red if (t_idx % 3 == 0) else bronze_mid)
 	for sp in range(4):
 		var sp_ang: float = float(sp) * (PI * 0.5)
-		var rot_sp := Basis(Vector3.UP, -sp_ang)
-		var sp_center := Vector3(cos(sp_ang), 0.0, sin(sp_ang)) * (inner_r * 0.52)
-		_add_oriented_box(
-			st,
-			sp_center,
-			Vector3(inner_r * 0.50, half_h * 0.55, radius * 0.045),
-			rot_sp,
-			bronze_dark,
-			bronze_mid
-		)
+		_add_oriented_box(st, Vector3(cos(sp_ang), 0.0, sin(sp_ang)) * (inner_r * 0.52), Vector3(inner_r * 0.50, half_h * 0.55, radius * 0.045), Basis(Vector3.UP, -sp_ang), bronze_dark, bronze_mid)
 	_add_prism_segment(st, Vector3(0.0, -half_h * 1.15, 0.0), Vector3(0.0, half_h * 1.15, 0.0), radius * 0.16, radius * 0.16, radius * 0.13, radius * 0.13, 8, bronze_dark, seal_red)
-
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())
 
@@ -1133,26 +1252,22 @@ static func build_sculpted_fighter_mesh(
 	has_shield: bool = false,
 	has_staff: bool = true
 ) -> ArrayMesh:
-	var key := "fighter_%.2f_%.2f_%s_%s_%s" % [
-		height, shoulder_width, str(horned), str(has_shield), str(has_staff)
-	]
+	var key := "fighter_%.2f_%.2f_%s_%s_%s" % [height, shoulder_width, str(horned), str(has_shield), str(has_staff)]
 	var cached: ArrayMesh = _get_cached_mesh(key)
 	if cached != null:
 		return cached
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = key.hash()
-
-	# Non-black-ink slate/ash wash + warm parchment wraps + subtle crimson seal accents.
-	var cloak_dark := Color("#2e373c")
-	var cloak_mid := Color("#465258")
-	var cloth_pale := Color("#b8b3a4")
-	var crimson_sash := Color("#a83a28")
-	var metal_ash := Color("#5f6a6d")
+	# Strictly diluted ink/slate/ash palette (NO #0D0D0F!)
+	var cloak_dark := Color("#3a3f45")
+	var cloak_mid := Color("#4e565b")
+	var cloth_pale := Color("#c6c0b2")
+	var crimson_sash := Color("#b8332a")
+	var metal_ash := Color("#6b7475")
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
 	var h: float = maxf(height, 1.1)
 	var sw: float = maxf(shoulder_width, 0.42)
 	var leg_h: float = h * 0.44
@@ -1161,207 +1276,47 @@ static func build_sculpted_fighter_mesh(
 	var neck_y: float = h * 0.80
 	var head_y: float = h * 0.88
 
-	# Sculpted wide hakama/cloak skirt + planted martial stance legs (facing -Z).
 	for side_idx in range(2):
 		var side: float = -1.0 if side_idx == 0 else 1.0
 		var sx: float = side * sw * 0.24
 		var stride_z: float = -0.10 if side > 0.0 else 0.12
-		var leg_pts := PackedVector3Array([
-			Vector3(sx * 1.12, 0.0, stride_z),
-			Vector3(sx * 1.05, leg_h * 0.52, stride_z * 0.5),
-			Vector3(sx * 0.72, waist_y, 0.0),
-		])
-		var leg_rads := PackedFloat32Array([sw * 0.15, sw * 0.18, sw * 0.20])
-		var leg_cols := PackedColorArray([cloak_dark, cloak_mid, cloak_dark])
-		_add_tapered_tube(st, leg_pts, leg_rads, leg_cols, 7, true, false)
+		_add_tapered_tube(st, PackedVector3Array([Vector3(sx * 1.12, 0.0, stride_z), Vector3(sx * 1.05, leg_h * 0.52, stride_z * 0.5), Vector3(sx * 0.72, waist_y, 0.0)]), PackedFloat32Array([sw * 0.14, sw * 0.18, sw * 0.20]), PackedColorArray([cloak_dark, cloak_mid, cloak_dark]), 6, true, false)
 
-	# Draped asymmetrical martial haori / cloak skirt flaring from waist.
-	_add_prism_segment(
-		st,
-		Vector3(0.0, h * 0.24, 0.03),
-		Vector3(0.0, waist_y + 0.04, 0.0),
-		sw * 0.56, sw * 0.44,
-		sw * 0.34, sw * 0.28,
-		8,
-		cloak_dark,
-		cloak_mid,
-		PI * 0.125
-	)
-	# Crimson waist obi sash.
-	_add_prism_segment(
-		st,
-		Vector3(0.0, waist_y - 0.02, 0.0),
-		Vector3(0.0, waist_y + h * 0.075, 0.0),
-		sw * 0.37, sw * 0.30,
-		sw * 0.39, sw * 0.31,
-		8,
-		crimson_sash.darkened(0.18),
-		crimson_sash,
-		PI * 0.125
-	)
-	# Broad sculpted armored/draped torso.
-	_add_prism_segment(
-		st,
-		Vector3(0.0, waist_y + h * 0.06, 0.0),
-		Vector3(0.0, chest_y + h * 0.05, 0.0),
-		sw * 0.35, sw * 0.28,
-		sw * 0.52, sw * 0.36,
-		8,
-		cloak_mid,
-		cloth_pale.lerp(cloak_mid, 0.45),
-		PI * 0.125
-	)
-	# Flowing back mantle / cape trailing gently toward +Z.
-	var cape_pts := PackedVector3Array([
-		Vector3(0.0, chest_y + 0.04, sw * 0.16),
-		Vector3(0.0, waist_y + 0.04, sw * 0.32),
-		Vector3(0.0, h * 0.16, sw * 0.48),
-	])
-	var cape_rads := PackedFloat32Array([sw * 0.38, sw * 0.44, sw * 0.30])
-	var cape_cols := PackedColorArray([cloak_mid, cloak_dark, cloak_dark.darkened(0.12)])
-	_add_tapered_tube(st, cape_pts, cape_rads, cape_cols, 6, false, true)
-
-	# Sculpted layered shoulder pauldrons + high martial collar.
-	_add_prism_segment(
-		st,
-		Vector3(0.0, chest_y + h * 0.03, 0.0),
-		Vector3(0.0, neck_y + h * 0.02, -0.01),
-		sw * 0.28, sw * 0.24,
-		sw * 0.20, sw * 0.18,
-		8,
-		cloak_dark,
-		crimson_sash.darkened(0.20)
-	)
+	_add_prism_segment(st, Vector3(0.0, h * 0.22, 0.03), Vector3(0.0, waist_y + 0.04, 0.0), sw * 0.58, sw * 0.46, sw * 0.34, sw * 0.28, 7, cloak_dark, cloak_mid, PI * 0.125)
+	_add_prism_segment(st, Vector3(0.0, waist_y - 0.02, 0.0), Vector3(0.0, waist_y + h * 0.075, 0.0), sw * 0.37, sw * 0.30, sw * 0.39, sw * 0.31, 7, crimson_sash.darkened(0.18), crimson_sash, PI * 0.125)
+	_add_prism_segment(st, Vector3(0.0, waist_y + h * 0.06, 0.0), Vector3(0.0, chest_y + h * 0.05, 0.0), sw * 0.35, sw * 0.28, sw * 0.54, sw * 0.36, 7, cloak_mid, cloth_pale.lerp(cloak_mid, 0.45), PI * 0.125)
+	_add_tapered_tube(st, PackedVector3Array([Vector3(0.0, chest_y + 0.04, sw * 0.16), Vector3(0.0, waist_y + 0.04, sw * 0.34), Vector3(0.0, h * 0.14, sw * 0.52)]), PackedFloat32Array([sw * 0.38, sw * 0.44, sw * 0.28]), PackedColorArray([cloak_mid, cloak_dark, cloak_dark]), 5, false, true)
+	_add_prism_segment(st, Vector3(0.0, chest_y + h * 0.03, 0.0), Vector3(0.0, neck_y + h * 0.02, -0.01), sw * 0.28, sw * 0.24, sw * 0.20, sw * 0.18, 6, cloak_dark, crimson_sash.darkened(0.18))
 	for side_idx in range(2):
 		var side: float = -1.0 if side_idx == 0 else 1.0
-		var sh_pos := Vector3(side * sw * 0.52, chest_y + 0.02, 0.0)
-		_add_sculpted_blob(
-			st,
-			sh_pos,
-			Vector3(sw * 0.26, h * 0.075, sw * 0.24),
-			4,
-			7,
-			0.12,
-			rng,
-			metal_ash,
-			cloak_dark,
-			true
-		)
-
-	# Sculpted Head + masked visage facing -Z.
-	_add_sculpted_blob(
-		st,
-		Vector3(0.0, head_y, -0.02),
-		Vector3(sw * 0.22, h * 0.09, sw * 0.24),
-		4,
-		8,
-		0.08,
-		rng,
-		cloth_pale,
-		cloak_mid,
-		false
-	)
+		_add_sculpted_blob(st, Vector3(side * sw * 0.52, chest_y + 0.02, 0.0), Vector3(sw * 0.26, h * 0.075, sw * 0.24), 3, 6, 0.12, rng, metal_ash, cloak_dark, true)
+	_add_sculpted_blob(st, Vector3(0.0, head_y, -0.02), Vector3(sw * 0.22, h * 0.09, sw * 0.24), 3, 6, 0.08, rng, cloth_pale, cloak_mid, false)
 
 	if horned:
-		# Guardian ceremonial crest crown + twin sweeping carved horns.
-		_add_prism_segment(
-			st,
-			Vector3(0.0, head_y + h * 0.04, -0.02),
-			Vector3(0.0, head_y + h * 0.14, 0.0),
-			sw * 0.26, sw * 0.26,
-			sw * 0.16, sw * 0.18,
-			6,
-			cloak_dark,
-			crimson_sash
-		)
+		_add_prism_segment(st, Vector3(0.0, head_y + h * 0.04, -0.02), Vector3(0.0, head_y + h * 0.14, 0.0), sw * 0.26, sw * 0.26, sw * 0.16, sw * 0.18, 6, cloak_dark, crimson_sash)
 		for side_idx in range(2):
-			var s_f: float = -1.0 if side_idx == 0 else 1.0
-			var horn_pts := PackedVector3Array([
-				Vector3(s_f * sw * 0.16, head_y + h * 0.07, -0.04),
-				Vector3(s_f * sw * 0.42, head_y + h * 0.15, -0.10),
-				Vector3(s_f * sw * 0.56, head_y + h * 0.28, 0.04),
-			])
-			var horn_rads := PackedFloat32Array([sw * 0.07, sw * 0.045, 0.014])
-			var horn_cols := PackedColorArray([cloak_dark, metal_ash, crimson_sash])
-			_add_tapered_tube(st, horn_pts, horn_rads, horn_cols, 6, false, true)
+			var sf: float = -1.0 if side_idx == 0 else 1.0
+			_add_tapered_tube(st, PackedVector3Array([Vector3(sf * sw * 0.16, head_y + h * 0.07, -0.04), Vector3(sf * sw * 0.44, head_y + h * 0.16, -0.10), Vector3(sf * sw * 0.58, head_y + h * 0.30, 0.04)]), PackedFloat32Array([sw * 0.07, sw * 0.045, 0.014]), PackedColorArray([cloak_dark, metal_ash, crimson_sash]), 5, false, true)
 	else:
-		# Sculpted traditional wide conical ronin bamboo hat (Kasa).
-		_add_prism_segment(
-			st,
-			Vector3(0.0, head_y + h * 0.03, -0.01),
-			Vector3(0.0, head_y + h * 0.15, -0.01),
-			sw * 0.68, sw * 0.68,
-			sw * 0.10, sw * 0.10,
-			10,
-			cloak_dark,
-			cloth_pale.lerp(cloak_mid, 0.35)
-		)
+		_add_prism_segment(st, Vector3(0.0, head_y + h * 0.03, -0.01), Vector3(0.0, head_y + h * 0.15, -0.01), sw * 0.68, sw * 0.68, sw * 0.10, sw * 0.10, 8, cloak_dark, cloth_pale.lerp(cloak_mid, 0.35))
 
-	# Posed Right Arm (+X) wielding staff/halberd or curved blade toward -Z.
 	var r_hand := Vector3(sw * 0.56, waist_y + h * 0.12, -sw * 0.44)
-	var r_arm_pts := PackedVector3Array([
-		Vector3(sw * 0.50, chest_y, 0.0),
-		Vector3(sw * 0.62, chest_y - h * 0.12, -sw * 0.18),
-		r_hand,
-	])
-	_add_tapered_tube(st, r_arm_pts, PackedFloat32Array([sw * 0.13, sw * 0.11, sw * 0.09]), PackedColorArray([cloak_mid, cloak_dark, cloth_pale]), 6, false, true)
+	_add_tapered_tube(st, PackedVector3Array([Vector3(sw * 0.50, chest_y, 0.0), Vector3(sw * 0.62, chest_y - h * 0.12, -sw * 0.18), r_hand]), PackedFloat32Array([sw * 0.13, sw * 0.11, sw * 0.09]), PackedColorArray([cloak_mid, cloak_dark, cloth_pale]), 5, false, true)
 
 	if has_staff:
-		# Long martial ink-polearm / halberd with crimson tassel & crescent spear blade.
-		var staff_pts := PackedVector3Array([
-			r_hand + Vector3(0.02, -h * 0.42, 0.32),
-			r_hand,
-			r_hand + Vector3(-0.04, h * 0.48, -0.44),
-		])
-		_add_tapered_tube(st, staff_pts, PackedFloat32Array([0.032, 0.038, 0.030]), PackedColorArray([cloak_dark, metal_ash, crimson_sash]), 6, true, true)
-		var tip_pos: Vector3 = staff_pts[2]
-		var blade_pts := PackedVector3Array([
-			tip_pos,
-			tip_pos + Vector3(-0.02, h * 0.16, -0.18),
-			tip_pos + Vector3(-0.03, h * 0.30, -0.26),
-		])
-		_add_tapered_tube(st, blade_pts, PackedFloat32Array([0.055, 0.072, 0.010]), PackedColorArray([crimson_sash, cloth_pale, metal_ash]), 4, false, true)
+		var tip_pos: Vector3 = r_hand + Vector3(-0.04, h * 0.52, -0.46)
+		_add_tapered_tube(st, PackedVector3Array([r_hand + Vector3(0.02, -h * 0.42, 0.32), r_hand, tip_pos]), PackedFloat32Array([0.032, 0.040, 0.030]), PackedColorArray([cloak_dark, metal_ash, crimson_sash]), 5, true, true)
+		_add_tapered_tube(st, PackedVector3Array([tip_pos, tip_pos + Vector3(-0.02, h * 0.18, -0.20), tip_pos + Vector3(-0.03, h * 0.34, -0.28)]), PackedFloat32Array([0.058, 0.078, 0.012]), PackedColorArray([crimson_sash, cloth_pale, metal_ash]), 4, false, true)
 	else:
-		# Curved martial tachi sword extending forward-down.
-		var blade_pts := PackedVector3Array([
-			r_hand + Vector3(0.0, 0.02, 0.14),
-			r_hand + Vector3(-0.04, -0.02, -0.42),
-			r_hand + Vector3(-0.10, 0.05, -0.96),
-		])
-		_add_tapered_tube(st, blade_pts, PackedFloat32Array([0.036, 0.042, 0.008]), PackedColorArray([crimson_sash, metal_ash, cloth_pale]), 4, true, true)
+		_add_tapered_tube(st, PackedVector3Array([r_hand + Vector3(0.0, 0.02, 0.14), r_hand + Vector3(-0.04, -0.02, -0.42), r_hand + Vector3(-0.10, 0.05, -0.96)]), PackedFloat32Array([0.036, 0.042, 0.008]), PackedColorArray([crimson_sash, metal_ash, cloth_pale]), 4, true, true)
 
-	# Posed Left Arm (-X) holding Seal Shield or martial guard pose.
 	var l_hand := Vector3(-sw * 0.56, waist_y + h * 0.14, -sw * 0.42)
-	var l_arm_pts := PackedVector3Array([
-		Vector3(-sw * 0.50, chest_y, 0.0),
-		Vector3(-sw * 0.62, chest_y - h * 0.11, -sw * 0.16),
-		l_hand,
-	])
-	_add_tapered_tube(st, l_arm_pts, PackedFloat32Array([sw * 0.13, sw * 0.11, sw * 0.09]), PackedColorArray([cloak_mid, cloak_dark, cloth_pale]), 6, false, true)
+	_add_tapered_tube(st, PackedVector3Array([Vector3(-sw * 0.50, chest_y, 0.0), Vector3(-sw * 0.62, chest_y - h * 0.11, -sw * 0.16), l_hand]), PackedFloat32Array([sw * 0.13, sw * 0.11, sw * 0.09]), PackedColorArray([cloak_mid, cloak_dark, cloth_pale]), 5, false, true)
 
 	if has_shield:
-		# Sculpted octagonal calligraphic war shield with crimson seal boss facing -Z.
 		var sh_rot := Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, 0.18)
-		_add_oriented_box(
-			st,
-			l_hand + Vector3(-0.08, 0.04, -0.14),
-			Vector3(sw * 0.44, 0.06, h * 0.24),
-			sh_rot,
-			cloak_dark,
-			metal_ash
-		)
-		_add_sculpted_blob(
-			st,
-			l_hand + Vector3(-0.08, 0.04, -0.22),
-			Vector3(sw * 0.18, sw * 0.18, 0.08),
-			3,
-			6,
-			0.06,
-			rng,
-			crimson_sash,
-			crimson_sash.darkened(0.22),
-			false
-		)
+		_add_oriented_box(st, l_hand + Vector3(-0.08, 0.04, -0.14), Vector3(sw * 0.44, 0.06, h * 0.24), sh_rot, cloak_dark, metal_ash)
+		_add_sculpted_blob(st, l_hand + Vector3(-0.08, 0.04, -0.22), Vector3(sw * 0.18, sw * 0.18, 0.08), 3, 6, 0.06, rng, crimson_sash, crimson_sash.darkened(0.22), false)
 
 	st.generate_normals()
 	return _store_cached_mesh(key, st.commit())

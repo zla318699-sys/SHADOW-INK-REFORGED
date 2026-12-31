@@ -53,6 +53,7 @@ var stagger_max: float = 95.0
 var stagger_value: float = 0.0
 var uses_gravity: bool = true
 var uses_default_fighter_visual: bool = true
+var supports_three_phases: bool = false
 
 ## Visual palette (non-black-ink wash + crimson wounds -> serene healed silver/jade)
 var corrupt_wash_color: Color = Color("#3a444a")
@@ -211,8 +212,26 @@ func take_damage(amount: float, is_heavy: bool = false, knockback: Vector3 = Vec
 		_on_zero_hp()
 		return true
 
-	# Phase 1 -> Phase 2 transition at 50% HP
-	if not _phase2_triggered and current_hp <= max_hp * 0.5:
+	# Phase transitions (supports 3-phase bosses like Arvan; defaults to 2-phase at 50% HP)
+	if supports_three_phases:
+		if phase < 2 and current_hp <= max_hp * 0.65:
+			_phase2_triggered = true
+			phase = 2
+			_enter_state(BossState.PHASE_SHIFT)
+			_emit_bus(&"boss_health_changed", [boss_id, current_hp, max_hp, phase])
+			_emit_bus(&"haptic_requested", ["heavy_impact"])
+			_emit_bus(&"sfx_requested", ["dragon_rumble", _self_pos()])
+			_on_phase_two_entered()
+			return true
+		elif phase < 3 and current_hp <= max_hp * 0.30:
+			phase = 3
+			_enter_state(BossState.PHASE_SHIFT)
+			_emit_bus(&"boss_health_changed", [boss_id, current_hp, max_hp, phase])
+			_emit_bus(&"haptic_requested", ["heavy_impact"])
+			_emit_bus(&"sfx_requested", ["dragon_rumble", _self_pos()])
+			_on_phase_three_entered()
+			return true
+	elif not _phase2_triggered and current_hp <= max_hp * 0.5:
 		_phase2_triggered = true
 		phase = 2
 		_enter_state(BossState.PHASE_SHIFT)
@@ -545,6 +564,10 @@ func _on_phase_two_entered() -> void:
 	_emit_bus(&"status_toast", ["%s — المرحلة الثانية" % display_name_ar, 2.2])
 
 
+func _on_phase_three_entered() -> void:
+	_emit_bus(&"status_toast", ["%s — المرحلة الثالثة" % display_name_ar, 2.4])
+
+
 func _modify_incoming_damage(amount: float, _is_heavy: bool) -> float:
 	return amount
 
@@ -626,19 +649,15 @@ func _build_boss_visuals() -> void:
 		_body_mesh.material_override = _body_mat
 		_visual_root.add_child(_body_mesh)
 
-		# Crimson wound seal bands (fade out cleanly when Guardian is healed!)
-		_wound_mat = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
+		# Subtle vermilion wound seal ribbons (fade out cleanly when Guardian is healed!)
+		_wound_mat = InkMeshBuilder.make_seal_material(Color("#b8332a")).duplicate() as StandardMaterial3D
+		_wound_mat.emission_energy_multiplier = 0.52
 		for idx: int in range(2):
 			var band: MeshInstance3D = MeshInstance3D.new()
 			band.name = "CrimsonWoundBand_%d" % idx
-			var torus: TorusMesh = TorusMesh.new()
-			torus.inner_radius = mesh_shoulder_width * (0.42 + float(idx) * 0.14)
-			torus.outer_radius = mesh_shoulder_width * (0.50 + float(idx) * 0.14)
-			torus.rings = 16
-			torus.ring_segments = 8
-			band.mesh = torus
-			band.position = Vector3(0.0, mesh_height * (0.52 + float(idx) * 0.22), 0.0)
-			band.rotation_degrees = Vector3(14.0 if idx == 0 else -18.0, 0.0, 12.0 if idx == 0 else -10.0)
+			band.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(mesh_shoulder_width * (0.44 + float(idx) * 0.14), mesh_shoulder_width * (0.50 + float(idx) * 0.14), 16)
+			band.position = Vector3(0.0, mesh_height * (0.54 + float(idx) * 0.18), 0.0)
+			band.rotation_degrees = Vector3(16.0 if idx == 0 else -18.0, 0.0, 12.0 if idx == 0 else -10.0)
 			band.material_override = _wound_mat
 			_visual_root.add_child(band)
 			_wound_nodes.append(band)
@@ -646,33 +665,24 @@ func _build_boss_visuals() -> void:
 	# Calm sanctuary glow halo (visible only when healing / healed)
 	_heal_halo = MeshInstance3D.new()
 	_heal_halo.name = "HealedSanctuaryHalo"
-	var halo_mesh: TorusMesh = TorusMesh.new()
-	halo_mesh.inner_radius = 1.05
-	halo_mesh.outer_radius = 1.24
-	halo_mesh.rings = 20
-	halo_mesh.ring_segments = 8
-	_heal_halo.mesh = halo_mesh
-	_heal_halo.position = Vector3(0.0, 0.12, 0.0)
-	_heal_halo_mat = InkMeshBuilder.make_seal_material(Color("#88baa8")).duplicate() as StandardMaterial3D
-	_heal_halo_mat.albedo_color = Color("#9bcbb9")
+	_heal_halo.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(1.05, 1.32, 22)
+	_heal_halo.position = Vector3(0.0, 0.10, 0.0)
+	_heal_halo_mat = InkMeshBuilder.make_seal_material(Color("#5e7a6b")).duplicate() as StandardMaterial3D
+	_heal_halo_mat.albedo_color = Color("#7da191")
 	_heal_halo_mat.emission_enabled = true
-	_heal_halo_mat.emission = Color("#8ec7b5")
-	_heal_halo_mat.emission_energy_multiplier = 1.1
+	_heal_halo_mat.emission = Color("#8eb8a6")
+	_heal_halo_mat.emission_energy_multiplier = 0.85
 	_heal_halo.material_override = _heal_halo_mat
 	_heal_halo.visible = false
 	_visual_root.add_child(_heal_halo)
 
-	# Crimson telegraph ground ring
+	# Calligraphic crimson telegraph ground arc (ZERO crude orange torus!)
 	_telegraph_ring = MeshInstance3D.new()
 	_telegraph_ring.name = "BossTelegraphRing"
-	var t_mesh: TorusMesh = TorusMesh.new()
-	t_mesh.inner_radius = 1.35
-	t_mesh.outer_radius = 1.68
-	t_mesh.rings = 20
-	t_mesh.ring_segments = 8
-	_telegraph_ring.mesh = t_mesh
-	_telegraph_ring.position = Vector3(0.0, 0.09, 0.0)
-	_telegraph_mat = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
+	_telegraph_ring.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(1.38, 1.72, 22)
+	_telegraph_ring.position = Vector3(0.0, 0.07, 0.0)
+	_telegraph_mat = InkMeshBuilder.make_seal_material(Color("#b8332a")).duplicate() as StandardMaterial3D
+	_telegraph_mat.emission_energy_multiplier = 0.65
 	_telegraph_ring.material_override = _telegraph_mat
 	_telegraph_ring.visible = false
 	_visual_root.add_child(_telegraph_ring)
@@ -680,14 +690,9 @@ func _build_boss_visuals() -> void:
 	# Stagger break halo
 	_stagger_ring = MeshInstance3D.new()
 	_stagger_ring.name = "BossStaggerRing"
-	var s_mesh: TorusMesh = TorusMesh.new()
-	s_mesh.inner_radius = 0.95
-	s_mesh.outer_radius = 1.18
-	s_mesh.rings = 18
-	s_mesh.ring_segments = 8
-	_stagger_ring.mesh = s_mesh
+	_stagger_ring.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.96, 1.16, 18)
 	_stagger_ring.position = Vector3(0.0, mesh_height * 0.72, 0.0)
-	_stagger_ring.material_override = InkMeshBuilder.make_seal_material(Color("#e8b054")).duplicate() as StandardMaterial3D
+	_stagger_ring.material_override = InkMeshBuilder.make_seal_material(Color("#d9b468")).duplicate() as StandardMaterial3D
 	_stagger_ring.visible = false
 	_visual_root.add_child(_stagger_ring)
 
@@ -733,7 +738,7 @@ func _update_boss_visual_animation(dt: float) -> void:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - dt)
 		if _body_mat != null and not _healed:
 			var t: float = _hit_flash_timer / 0.16
-			_body_mat.set_shader_parameter("wash_color", corrupt_wash_color.lerp(Color("#d95b43"), t * 0.7))
+			_body_mat.set_shader_parameter("wash_color", corrupt_wash_color.lerp(Color("#d45b44"), t * 0.65))
 	elif _body_mat != null and not _healed:
 		_body_mat.set_shader_parameter("wash_color", corrupt_wash_color)
 
@@ -754,7 +759,6 @@ func _update_boss_visual_animation(dt: float) -> void:
 			if _stagger_ring != null:
 				_stagger_ring.rotation.y += dt * 4.2
 		BossState.HEALING, BossState.HEALED:
-			# Peaceful post-heal respectful bow / meditative breathing stance
 			_visual_root.position.y = sin(_anim_time * 1.8) * 0.03
 			_visual_root.rotation.x = lerpf(_visual_root.rotation.x, 0.12, dt * 4.0)
 			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, 0.0, dt * 4.0)
@@ -775,7 +779,7 @@ func _spawn_boss_projectile(
 	speed: float,
 	damage: float,
 	radius: float = 0.34,
-	color: Color = Color("#b73e29"),
+	color: Color = Color("#5e7a6b"),
 	lifetime: float = 3.5,
 	blockable_by_barrier: bool = true
 ) -> Node3D:
@@ -790,15 +794,10 @@ func _spawn_boss_projectile(
 	cshape.shape = sphere
 	proj.add_child(cshape)
 
+	# Sweeping calligraphic crescent blade projectile (ZERO crude orange spheres!)
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	var bolt: CylinderMesh = CylinderMesh.new()
-	bolt.top_radius = radius * 0.15
-	bolt.bottom_radius = radius * 0.75
-	bolt.height = maxf(0.85, radius * 3.0)
-	bolt.radial_segments = 7
-	mesh_inst.mesh = bolt
-	mesh_inst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	var mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(color).duplicate() as StandardMaterial3D
+	mesh_inst.mesh = InkMeshBuilder.build_calligraphic_blade_mesh(maxf(1.25, radius * 3.8), maxf(0.36, radius * 1.15))
+	var mat: ShaderMaterial = InkMeshBuilder.make_brush_slash_material(0, color, 0.92, 1.0, 0.0)
 	mesh_inst.material_override = mat
 	proj.add_child(mesh_inst)
 
@@ -832,26 +831,21 @@ func _spawn_expanding_ring(
 	expand_speed: float,
 	damage: float,
 	jump_clear_height: float = 0.85,
-	color: Color = Color("#b73e29"),
+	color: Color = Color("#b8332a"),
 	applies_frost: bool = false
 ) -> void:
 	var ring_mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	ring_mesh_inst.name = "BossShockwaveRing"
-	var torus: TorusMesh = TorusMesh.new()
-	torus.inner_radius = 0.86
-	torus.outer_radius = 1.0
-	torus.rings = 24
-	torus.ring_segments = 8
-	ring_mesh_inst.mesh = torus
-	var mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(color).duplicate() as StandardMaterial3D
+	ring_mesh_inst.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.84, 1.0, 24)
+	var mat: ShaderMaterial = InkMeshBuilder.make_brush_slash_material(1, color, 0.84, 1.0, 0.0, 0.8)
 	ring_mesh_inst.material_override = mat
 
 	var host: Node = get_parent() if get_parent() != null else self
 	host.add_child(ring_mesh_inst)
 	if ring_mesh_inst.is_inside_tree():
-		ring_mesh_inst.global_position = center + Vector3(0.0, 0.16, 0.0)
+		ring_mesh_inst.global_position = center + Vector3(0.0, 0.14, 0.0)
 	else:
-		ring_mesh_inst.position = center + Vector3(0.0, 0.16, 0.0)
+		ring_mesh_inst.position = center + Vector3(0.0, 0.14, 0.0)
 	ring_mesh_inst.scale = Vector3(start_radius, 0.55, start_radius)
 
 	_active_rings.append({
@@ -882,12 +876,7 @@ func _spawn_telegraph_indicator(pos: Vector3, radius: float, duration: float, is
 		plane.size = Vector2(radius * 2.0, length)
 		ind.mesh = plane
 	else:
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = maxf(0.1, radius * 0.78)
-		torus.outer_radius = radius
-		torus.rings = 20
-		torus.ring_segments = 6
-		ind.mesh = torus
+		ind.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(maxf(0.1, radius * 0.78), radius, 22)
 	var mat: StandardMaterial3D = InkMeshBuilder.make_seal_material(Color("#b73e29")).duplicate() as StandardMaterial3D
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.718, 0.243, 0.161, 0.65)

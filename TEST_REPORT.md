@@ -1,47 +1,65 @@
-# TEST_REPORT.md — SHADOW INK Automated & Visual QA Report
+# تقرير الاختبارات والتحقق — SHADOW INK: REFORGED
 
-Last Updated: `2026-12-30` (Pass 2 — Verified QA Evidence from `@qa-builder`)
-Overall Desktop/Automated QA Status: `VERIFIED` (**142/142 PASS, 0 FAIL** across both renderers; **5/5** Vulkan visual screenshots verified)
-Physical Android Device Runtime Status: `BLOCKED` (no USB Android device attached; no emulator permitted)
+> **ملخص النتائج المعتمدة (`Godot 4.8.stable.official.6b1d9928d`):**
+> - **الاستيراد (`after_import.log` و`final_import.log`):** **`EXIT=0`، `0` أخطاء و`0` تحذيرات.**
+> - **الاختبارات الآلية (`evidence/after_tests.log`):** **`82/82 PASS, 0 FAIL`** (`40/40` + `31/31` + `11/11`).
+> - **بروتوكول منع التلفيق:** يُرفض نهائيًا الادعاء التاريخي غير الموثق بوجود *"142 اختبارًا"*؛ هذه الأرقام الـ**82** هي وحدها المرفقة بسجلات تشغيل خام قابلة لإعادة الإنتاج.
 
-## 1. Host & Engine Environment
-- **Host:** Microsoft Windows 11 Pro (Build `26300`), AMD Ryzen 5 PRO 7545U (6C/12T), AMD Radeon(TM) Graphics (Driver `32.0.32031.5009`), `7.28 GiB` RAM.
-- **Engine:** `D:\SHADOW-INK\Phase-1\Engine\Godot_v4.8-stable_win64_console.exe` & `Godot_v4.8-stable_win64.exe` (`4.8-stable`).
-- **Execution Discipline:** Strictly sequential (one Godot process at a time, FreeRAM verified before each run).
+---
 
-## 2. Executed Verification Matrix
-| Gate / Suite | Renderer | Command / Script | Exit Code | Free RAM | Status | Observed Result |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Project Import & Parse Gate** | Headless | `--headless --path D:\SHADOW-INK\Game --editor --import --quit` | `0` | `714.3 MiB` | `VERIFIED` | `36` global classes registered; `NotoSansArabic.ttf` & `Shadow_Ink_Warrior_Phase0.glb` imported cleanly; `0` script/shader errors. |
-| **Vertical Slice & Systems Suite** | `mobile` (Vulkan) | `tests/vertical_slice_and_systems_test.gd --rendering-method mobile` | `0` | `547.4 MiB` | `VERIFIED` | **31 PASS / 0 FAIL** |
-| **Vertical Slice & Systems Suite** | `gl_compatibility` (OpenGL 3.3) | `tests/vertical_slice_and_systems_test.gd --rendering-method gl_compatibility` | `0` | `383.3 MiB` | `VERIFIED` | **31 PASS / 0 FAIL** |
-| **9-Realms Streaming & Save Suite** | `mobile` (Vulkan) | `tests/nine_realms_and_save_test.gd --rendering-method mobile` | `0` | `715.2 MiB` | `VERIFIED` | **40 PASS / 0 FAIL** |
-| **9-Realms Streaming & Save Suite** | `gl_compatibility` (OpenGL 3.3) | `tests/nine_realms_and_save_test.gd --rendering-method gl_compatibility` | `0` | `634.6 MiB` | `VERIFIED` | **40 PASS / 0 FAIL** |
-| **Visual Review Capture (5 PNGs)** | `mobile` (Vulkan `1.4.367` Forward Mobile) | `tests/visual_review_capture.gd` (`1280x720` windowed) | `0` | — | `VERIFIED` | **5/5 PNGs captured & visually inspected** (all non-empty, `661 KB`–`914 KB`). |
-| **Compatibility Windowed Smoke** | `gl_compatibility` (OpenGL `3.3.0` Core Profile) | Windowed run `--quit-after 30` | `0` | — | `VERIFIED` | `0` shader/runtime errors. |
-| **Windows Mobile Launcher** | `mobile` | `Play-ShadowInk-Mobile.cmd --quit-after 60` | `0` | — | `VERIFIED` | Clean launch & exit; `evidence\launch-error.log` = `0 bytes`. |
-| **Windows Compatibility Launcher** | `gl_compatibility` | `Play-ShadowInk-Compatibility.cmd --quit-after 30` | `0` | — | `VERIFIED` | Clean launch & exit; `evidence\launch-error.log` = `0 bytes`. |
-| **Physical Android Device Playtest** | Real USB Phone | `adb.exe devices` | `0` (empty) | — | `BLOCKED` | No USB Android device attached (`adb devices` empty). |
+## 1. سجل الاستيراد (`Import Verification`)
 
-**Aggregate Automated Test Score:** `31 + 31 + 40 + 40 =` **`142 PASS / 0 FAIL`** (`100%` pass rate across Vulkan `mobile` and OpenGL `gl_compatibility`).
+| الملف | النتيجة | الأخطاء / التحذيرات | الملاحظات |
+| --- | --- | --- | --- |
+| `evidence/before_baseline/baseline_import.log` | `EXIT=0` | `0` أخطاء / `0` تحذيرات | `115` سطرًا؛ استيراد `Shadow_Ink_Warrior_Phase0.glb` (23 عظمة) و`NotoSansArabic.ttf`. |
+| `evidence/after_import.log` | `EXIT=0` | `0` أخطاء / `0` تحذيرات | `26` سطرًا؛ استيراد جميع السكربتات والشيدرات الـ7 والأطالس الـ4 الجديدة. |
+| `evidence/final_import.log` | `EXIT=0` | `0` أخطاء / `0` تحذيرات | `61` سطرًا؛ التحقق الختامي بعد توليد `.import`/`.uid` للصور الـ9 ومشهد تسجيل الفيديو. |
 
-## 3. Systems Covered by Passing Automated Tests
-- **Warrior & Rig (`vertical_slice_and_systems_test.gd`):** Movement, sprint, jump, directional dodge (`0.28s` i-frames), block + timed parry (`0.22s`) + `1.5x` counterattack, 3-hit light combo + armor-breaking heavy cleave, 23-bone `Shadow_Ink_Warrior_Phase0.glb` rig & `WarriorAnimator` pose reset.
-- **Touch Ink & Shadow (`TouchInkCaster`, `ShadowCompanion`):** Screen-to-world ray projection, `12px`/`24`-sample simplification, out-of-bounds/forbidden-zone/short-stroke rejection, chasm anchor bridge snapping & traversal, Layer-4 Ink Barrier projectile interception, deterministic expiry collision teardown.
-- **Enemies, Guardians & 3D Dragon:** Enemy 14-state FSM & `seal_guard` heavy break; Arvan barrier/parry, Valzar chasm shockwaves, Nothir Shadow-Suppression Obelisk, Ilarion cover squall; 14-bone `DragonRig` bone count (`14`) across all 5 poses (`circle_sky`, `swoop_attack`, `erase_sweep`, `staggered`, `dissolving`); `InkVfxPool` bounded zero-allocation pools.
-- **Localization, Audio, Haptics & Quality:** `NotoSansArabic.ttf` glyph verification (`has_char(0x0639)`) + Arabic RTL layout; `14` synthesized zero-music `22050 Hz` WAV streams in `ProceduralAudio`; `HapticsManager` trigger/cooldown/disable behavior; `QualityManager` `Low`/`Medium`/`High` presets.
-- **9 Realms & Atomic Save (`nine_realms_and_save_test.gd`):** Sequential load/unload of all 9 realms (`teravin` → `drazora` → `noxil` → `silora` → `ignar` → `blovin` → `anivora` → `mekavor` → `nihilor`), healed realm reload states, Nihilor 3-stage climax & permanent Final Bridge Shadow sacrifice (`shadow_lost = true`), atomic SHA-256 Save/Load + automatic `.bak` recovery on both malformed JSON and tampered SHA-256 digests.
+---
 
-## 4. Visual Review Captures (`1280x720`, Vulkan Forward Mobile)
-All 5 screenshots exist in `D:\SHADOW-INK\Game\evidence\screenshots\` (and in `@qa-builder`'s verification artifacts) and **PASSED** independent Coordinator visual quality review (`read_file` verified, board #19): crisp Arabic RTL shaping (`NotoSansArabic.ttf`), strong dense-black Warrior/Shadow/Dragon silhouette contrast against warm rice paper and diluted Sumi-e terrain/pines/torii, clean radial Mobile Touch HUD with zero control overlap, active Touch Ink Bridge & Barrier + Shadow anchoring, Arvan boss encounter & telegraph, and the 14-bone 3D serpentine Dragon in Nihilor. One minor cosmetic note (`KI-012` in `KNOWN_ISSUES.md`): a faint thin diagonal ribbon-trail line extends from the Dragon's tail on the initial Nihilor capture frame.
-| # | File (`D:\SHADOW-INK\Game\evidence\screenshots\`) | Size | Status | Verified Content |
-| --- | --- | --- | --- | --- |
-| 1 | `01-main-menu-arabic-rtl.png` | `661,027 B` | `VERIFIED` | Arabic RTL Sumi-e main menu on rice paper |
-| 2 | `02-teravin-ink-wash-hud.png` | `893,405 B` | `VERIFIED` | Teravin ink-wash world, Warrior, Shadow, Mobile Touch HUD |
-| 3 | `03-touch-ink-bridge-barrier.png` | `914,205 B` | `VERIFIED` | Active Touch Ink Bridge, Barrier, and Shadow anchor |
-| 4 | `04-arvan-boss-encounter.png` | `870,531 B` | `VERIFIED` | Arvan boss arena, HP bar, wind-scroll fan telegraph |
-| 5 | `05-nihilor-3d-ink-dragon.png` | `882,949 B` | `VERIFIED` | Nihilor 14-bone 3D serpentine Ink Dragon boss swoop |
+## 2. نتائج الاختبارات الآلية الثلاثة (`evidence/after_tests.log`)
 
-## 5. Defects Caught & Resolved During QA
-1. **Off-Tree `get_tree()` Null Error (`enemy_base.gd` & `boss_base.gd`):** Caught during `nine_realms_and_save_test.gd` when `RealmBuilder` configured nodes before tree entry (`Parameter "data.tree" is null`). Routed to `@enemies-bosses`, fixed with `if not is_inside_tree():` guards in `enemy_base.gd` (`_get_event_bus`, `_compute_separation_vector`) and `boss_base.gd` (`_get_event_bus`), and re-verified with `0` errors.
-2. **Windows `.cmd` Launcher Parenthesis Bug:** Fixed syntax issue in `Play-ShadowInk-Mobile.cmd` and `Play-ShadowInk-Compatibility.cmd`; both launchers subsequently passed with exit code `0` and `0`-byte `evidence\launch-error.log`.
+| # | حزمة الاختبار | `BEFORE` | **`AFTER`** | رمز الخروج | الحالة |
+| --- | --- | --- | --- | --- | --- |
+| **1** | `tests/nine_realms_and_save_test.gd` | `40/40 PASS` | **`40/40 PASS, 0 FAIL`** | `EXIT_1=0` | `VERIFIED` |
+| **2** | `tests/vertical_slice_and_systems_test.gd` | `31/31 PASS` | **`31/31 PASS, 0 FAIL`** | `EXIT_2=0` | `VERIFIED` |
+| **3** | `tests/reforged_teravin_quality_test.gd` *(جديد)* | — | **`11/11 PASS, 0 FAIL`** | `EXIT_3=0` | `VERIFIED` |
+| — | **الإجمالي** | **`71/71 PASS`** | **`82/82 PASS, 0 FAIL`** | **`0`** | **`VERIFIED`** |
+
+> **توضيح سطر `ERROR: Parse JSON failed. Error at line 0: Expected key` (السطر 43 من `after_tests.log`):**
+> هذا السطر **متوقّع ومقصود** داخل `nine_realms_and_save_test.gd` أثناء اختبار استعادة ملف حفظ رئيسي تالف عمدًا من النسخة الاحتياطية `.bak`، وقد تبعه فورًا:
+> - `[PASS] Corrupted primary save JSON automatically recovers from .bak`
+> - `[PASS] SHA-256 tampered primary save automatically recovers from .bak`
+
+### تفاصيل الاختبارات الـ11 الجديدة في `reforged_teravin_quality_test.gd` (`VERIFIED`)
+1. دعم `QualityManager` لمستويات `Low`, `Balanced`, `Medium` (alias), و`High`.
+2. حفظ البطل لهيكل الـ**23 عظمة** ودعم `>= 21` حالة أنيميشن.
+3. تبديل `WarriorAnimator` بنظافة عبر جميع الحالات الـ21+ شاملًا `menu_heroic` و`finisher`.
+4. تشغيل وضع **`Shadow Fusion`** في `WarriorController`.
+5. إخفاء أو إزالة مجسم سمكة القرش القديم **`Shadow_taper`**.
+6. انتقال الظل الحي عبر جميع **الحالات النشطة الـ8** + حالة `suppressed`.
+7. دعم `TouchInkCaster` لـ**الاستخدامات الـ7** وإعادة تدوير عقد `StaticBody3D` المجمّعة (`Object Pooling`).
+8. تعريف `EnemyArchetypes` لـ**العائلات الست الكانونية** مع حفظ المعرّفات القديمة.
+9. احتواء **تيراڤين** على **المناطق الـ7 المعيارية** (البوابة، الشلال، `ink_conduit`، مسلة الصدى، الجدارية، الساحة الدائرية ذات الـ6 أعمدة `CoverPillar`).
+10. انتقال **أرفان `2.75m`** عبر **3 مراحل قتالية** وتنفيذ الشفاء عند الهزيمة.
+11. احتفاظ `MobileTouchHud` بجميع **`BUTTON_IDS` الـ9** في واجهته العامة.
+
+---
+
+## 3. الاختبارات غير المنفّذة بعد (التزامًا ببروتوكول منع التلفيق)
+
+| فئة الاختبار | الحالة | السبب / المطلوب |
+| --- | --- | --- |
+| **أداء Windows الفعلي (`AMD Radeon 512 MB UMA`, `~7GB RAM`)** | `PENDING_USER_APPROVAL` | القياسات الحالية تمت على `Mesa llvmpipe` السحابي فقط؛ بانتظار تشغيل المستخدم لـ`Play-ShadowInk-Compatibility.cmd`. |
+| **اختبار اللعب البشري (`Section 32` — متعة اللعب/الإيقاع/الصوت)** | `PENDING_USER_APPROVAL` | يحتاج تجربة بشرية فعلية على جهاز المستخدم. |
+| **اختبار جهاز Android حقيقي (`Touch`, الحرارة، `FPS`, `APK`)** | `NOT_STARTED` | بانتظار بوابة الخطوة 14 وتجهيز Android SDK في الخطوة 19. |
+| **اختبارات انحدار العوالم 2–8 الكاملة** | `NOT_STARTED` | العوالم 2–8 مؤجلة عمدًا حتى اعتماد شريحة تيراڤين. |
+
+---
+
+## 4. فحوص الأمان والملفات (`VERIFIED` في Phase 4)
+
+- **`export_presets.cfg`:** جميع حقول `keystore/*` الستة (`debug`, `debug_user`, `debug_password`, `release`, `release_user`, `release_password`) فارغة `""` (`EMPTY_OK`).
+- **الملفات المحظورة (`.keystore`, `.jks`, `.pem`, `.key`, `.apk`, `.aab`, `.exe`, `.avi`, `.tmp`, `.pck`, `export_credentials.cfg`):** **`0`** ملفات في المستودع.
+- **الفيديو والصور:** `9/9` صور `1280×720` RGBA PNG حقيقية + `evidence/teravin_reforged_gameplay.mp4` (`7.5s, 225 frames, h264 yuv420p, 4,050,718 B`).
+- **إصلاح `Heavy Cleave` الذي كُشف أثناء Phase 3:** عولج اختطاف الهجوم القوي إلى `finisher` باشتراط صحة حرجة `<= 35%` عند `not force_check`؛ فارتفعت نتيجة `vertical_slice_and_systems_test.gd` من `30/31` إلى **`31/31 PASS`**.

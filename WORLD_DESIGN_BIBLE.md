@@ -1,60 +1,52 @@
-# WORLD_DESIGN_BIBLE.md — SHADOW INK (The Nine Realms)
+# مرجع تصميم العوالم — `WORLD_DESIGN_BIBLE.md` (`SHADOW-INK-REFORGED`)
 
-## 1. World Structure & Streaming Policy
-- **Connected Explorable Realms:** Each of the 9 realms is constructed as ONE connected, open, explorable 3D Ink-Wash region (`RealmBuilder.build_realm()`), featuring continuous terrain paths, elevation terraces, water basins, layered mountain ridges, instanced vegetation/rocks (`MultiMeshInstance3D` + LOD), checkpoints, roadside enemies, a 3-landmark atmospheric side quest, bridge anchors, an integrated Guardian boss arena, and a travel portal back to the World Map.
-- **Strict Sequential Unlock, Reversible Exploration:** Realms unlock one after another in canonical order (`RealmRegistry.REALM_ORDER`). Once a realm is unlocked or healed, the player can return at any time via `WorldMapOverlay`.
-- **Single-Realm Memory Streaming:** `WorldStreamer` keeps strictly **one** realm loaded in memory at a time, unloading (`remove_child` + `queue_free`) the previous realm before instantiating the next to protect 7.28 GiB Windows hosts and mobile RAM budgets.
-- **Healed Realm Transformation:** Passing `is_healed == true` shifts the realm to its calm healed wash palette, pacifies hostile spawns, and places the restored Guardian peacefully at the realm shrine.
+> **الحالة:** مواصفة V2.0 متزامنة مع `src/world/realm_registry.gd` و`src/world/realm_builder.gd` و`src/world/world_streamer.gd`. ترقية **تيراڤين** وتنظيف أرضية **نيهيلور** ضمن Wave 3 — Phase 2: `IMPLEMENTED_UNVERIFIED` بانتظار Phase 3؛ وتعميم الترقية الفنية على العوالم 2–8 **`NOT_STARTED`** حتى اعتماد المستخدم لتيراڤين.
+> **القيود الثابتة:** **صفر موسيقى** | عالم واحد فقط محمّل بالذاكرة (`WorldStreamer`) | فتح متسلسل وعودة قابلة للانعكاس | **ممنوع تعميم التوسع أو اختراع كانون للعوالم 5–8 دون `[مقترح — بانتظار اعتماد المستخدم]`.**
 
-## 2. Part I — The First Four Realms (Canonical Group)
+## 1. مبدأ الكثافة ذات المعنى مقابل حجم الخريطة (`Quality & Meaningful Density`)
 
-### Realm 1: تيراڤين — Teravin (`teravin`)
-- **Theme & Palette:** Windswept pine sanctuary in diluted pine-slate wash and warm rice paper; ambient `wind_loop`.
-- **Landmarks & Layout:** Curved sanctuary Torii gate (`build_torii_arch_mesh`), pine terraces, chasm with 2 bridge anchor pairs, 3 wind-bell stone lanterns (side quest), roadside `gale_archer` + `ink_stalker`, and Arvan's courtyard arena.
-- **Guardian:** **أرفان (Arvan)** — Canonical Wind Guardian. Teaches **Ink Barrier** interception against wind-scroll volleys and timed parries; unlocks `barrier_parry`.
+- تُفضَّل المساحات المدمجة المترابطة الغنية بالمعالم (`Landmarks`)، خطوط النظر (`Sightlines`)، الفراغ المقصود (`Ma`)، الاختصارات (`Shortcuts`)، والجداريات الصامتة على الخرائط الشاسعة الميتة.
+- **علاج العيوب القاعدية (`BEFORE`: `250–273 DC`, `118K–130K Prims`):** تُحظر الأسطح المربعة العائمة، والأشجار المخروطية، والفوانيس ذات الكرات البرتقالية؛ وتُستبدل بعدة بيئة حية مخزّنة في `_mesh_cache` وموزّعة بـ`MultiMeshInstance3D` (أشجار صنوبر Catmull-Rom بـ3 قوالب، أعشاب وأوراق ريح، بوابة ريح بأجراس، فوانيس باغودا منحوتة، جبال سومي-إي من 3 طبقات ضبابية، وبطاقات ضباب `stylized_ink_fog`).
 
-### Realm 2: درازورا — Drazora (`drazora`)
-- **Theme & Palette:** Split ink-cliff canyons suspended over misty river basins; ambient `water_loop`.
-- **Landmarks & Layout:** Multi-chasm cliff steps with 4 anchor pairs, hermit pavilion side quest, `gale_archer` + `seal_guard`, and Valzar's split-cliff boss arena.
-- **Guardian:** **ڤالزار (Valzar)** — Canonical Cliff Colossus. Teaches dynamic **Ink Bridge** crossings mid-combat to close distance after shockwaves; unlocks `extended_bridge` (extends max bridge span from `8.5m` to `11.0m`).
+## 2. العوالم التسعة وفق الترتيب الكانوني الثابت (`RealmRegistry.REALM_ORDER`)
 
-### Realm 3: نوكسيل — Noxil (`noxil`)
-- **Theme & Palette:** Dense eclipsed bamboo hollow in cool twilight-indigo wash; ambient `wind_loop`.
-- **Landmarks & Layout:** Instanced bamboo groves, an active **Shadow-Suppression Zone** (`has_shadow_suppression = true`), 3 ink-mirror shrines (side quest), `eclipse_wisp` + `ink_stalker`, and Nothir's eclipse arena.
-- **Guardian:** **نوثير (Nothir)** — Canonical Eclipse Weaver. Pins the warrior's Shadow via a Shadow-Suppression Obelisk, forcing pure martial parries and heavy attacks to shatter the obelisk or stagger Nothir; unlocks `shadow_lunge`.
+| # | المعرّف / العالم | الحارس (`boss_id` بالكود) | الدرس / الدور الثابت | الحالة الكانونية والتنفيذية |
+| --- | --- | --- | --- | --- |
+| 1 | `teravin` — **تيراڤين** | `arvan` — أرفان (حارس الريح) | درس **الحاجز** (`barrier_parry`) — **معيار الجودة الأول** | كانون للأسماء والدرس؛ ترقية الـ7 مناطق في Wave 3 (`IMPLEMENTED_UNVERIFIED`) |
+| 2 | `drazora` — **درازورا** | `valzar` — ڤالزار | درس **الكوبري** عبر الفجوات | كانون للأسماء والدرس؛ تُبقَى بنية `_build_drazora` سليمة بلا تعميم بعد |
+| 3 | `noxil` — **نوكسيل** | `nothir` — نوثير | **القتال دون الظل** (`Shadow Sealed`) | كانون للأسماء والدرس؛ تُبقَى `_build_noxil` سليمة بلا تعميم بعد |
+| 4 | `silora` — **سيلورا** | `ilarion` — إيلاريون | **التنقل من ساتر لساتر** | كانون للأسماء والدرس؛ تُبقَى `_build_silora` سليمة بلا تعميم بعد |
+| 5 | `ignar` — **إجنار** | `kalith` — *Kalith* `[مقترح — بانتظار اعتماد المستخدم]` | *الدرس والجرح غير محددين بالكانون* `[مقترح]` | الاسم والترتيب كانون؛ الحارس/الجرح/الميكانيكا `[مقترح]`، بلا تعميم بعد |
+| 6 | `blovin` — **بلوڤين** | `morvan` — *Morvan* `[مقترح — بانتظار اعتماد المستخدم]` | **رعشة اللمس** (المرحلة 7 مثبتة بالخطة) | الاسم والرعشة كانون؛ الحارس/الجرح `[مقترح]`، بلا تعميم بعد |
+| 7 | `anivora` — **أنيڤورا** | `anivora_warden` `[مقترح — بانتظار اعتماد المستخدم]` | **قرية البطل وذكرياتها** (مثبتة بالخطة) | الاسم وقرية البطل كانون؛ تفاصيل الحارس `[مقترح]`، بلا تعميم بعد |
+| 8 | `mekavor` — **ميكاڤور** | `arkos` — *Arkos* `[مقترح — بانتظار اعتماد المستخدم]` | *الدرس والجرح غير محددين بالكانون* `[مقترح]` | الاسم والترتيب كانون؛ الحارس/الجرح/الميكانيكا `[مقترح]`، بلا تعميم بعد |
+| 9 | `nihilor` — **نيهيلور** | `ink_dragon` ← `unmasked_teacher` | شظايا العوالم، مسح الورق، الكوبري الأخير، كشف المعلّم | كانون؛ تحسين أرضية الورق وضباب `_build_nihilor_floating_fragments` في Wave 3 (`IMPLEMENTED_UNVERIFIED`) |
 
-### Realm 4: سيلورا — Silora (`silora`)
-- **Theme & Palette:** Stepped lotus-water terraces lashed by periodic squalls (`has_gale_cover = true`); ambient `rain_loop`.
-- **Landmarks & Layout:** Water basins (`stylized_water.gdshader`), sculpted ruined cover pillars (`build_ruined_pillar_mesh`), periodic sweeping wind-gale hazards, 3 reed-stones (side quest), and Ilarion's terrace arena.
-- **Guardian:** **إيلاريون (Ilarion)** — Canonical Reed-Storm Guardian. Teaches advancing cover-to-cover behind stone pillars and self-drawn Ink Barriers between razor-squall sweeps; unlocks `shadow_step`.
+> **ضبط مقترح الحوكمة:** الأسماء `Kalith` و`Morvan` و`Arkos` و`anivora_warden` موجودة في `src/world/realm_registry.gd` للحفاظ على توافق الاختبارات (`40/40 PASS`)، لكنها **ليست حقائق كانونية معتمدة** وتظل موسومة `[مقترح — بانتظار اعتماد المستخدم]`.
 
-## 3. Part II — The Remaining Five Realms & Endgame
+## 3. المخطط التنفيذي لمعيار الجودة: **تيراڤين (`_build_teravin` — 7 مناطق مترابطة، `15–25` د `[مقترح]`)**
 
-> **Canon vs. Proposal Notice (`DESIGN/canon.md`):** All five Part II **realm names** (`إجنار، بلوڤين، أنيڤورا، ميكاڤور، نيهيلور`), Anivora's ruined home village, and Nihilor's endgame (Ink Dragon defeat → Final Bridge Shadow sacrifice → Unmasked Teacher final boss) are **canonical**. The Guardian names and boss mechanics for Realms 5, 6, and 8 (`Kalith`, `Morvan`, `Arkos`) and the Realm 7 Guardian title (`Anivora Warden`) are explicitly marked **`[PROPOSAL]`** pending user review.
+```mermaid
+flowchart LR
+    Z1["1. المدخل السينمائي\nبوابة وأجراس وإطلالة جبال"] --> Z2["2. غابة الصنوبر الحبرية\nجدول + فوانيس + مسارات متفرعة"]
+    Z2 --> Z3["3. الفجوة الصخرية\nanchors[0] + ink_conduit"]
+    Z3 --> Z4["4. ممر الصدى\nلغز الظل المنفصل + Shortcut"]
+    Z4 -.->|اختصار| Z2
+    Z3 -->|فرع اختياري خلف الشلال| Z5["5. الملاذ السري\nanchors[1] + مخطوطة ذكرى"]
+    Z4 --> Z6["6. فناء الجدارية الصامتة\nمواجهة تكتيكية متنوعة"]
+    Z5 --> Z6
+    Z6 --> Z7["7. ساحة أرفان (radius ~15m)\n6 أعمدة Anchor وأجراس ريح مكسورة"]
+```
 
-### Realm 5: إجنار — Ignar (`ignar`)
-- **Theme & Palette:** Scorched caldera ridges with muted charcoal wash and sparse crimson ash fissures; ambient `wind_loop`.
-- **Landmarks & Layout:** Caldera walkways, 3 kiln-seals (side quest), `seal_guard` + `ink_stalker`, caldera boss arena.
-- **Guardian (`[PROPOSAL]`):** **كاليث (Kalith — Ash Forger `[PROPOSAL]`)**. Expanding ember-ring ground waves (jump/dodge) and armored stances broken by Heavy Cleave; unlocks `heavy_cleave`.
+1. **المدخل السينمائي:** إطلالة جرفية على الوادي والضباب وجبال السومي-إي الثلاثية وبوابة ريح منحنية العارضتين بألوية قرمزية وأجراس، مع أعشاب وأوراق `MultiMesh` واتصال بـ`spawn_point` (`~Vector3(0, 0.25, 10)`).
+2. **غابة الصنوبر الحبرية ومسارات متفرعة:** طريق رئيسي + مسار جرفي فرعي + جدول ماء وشلال + فوانيس باغودا حجرية + مواجهات `hollow_warrior` و`ink_hunter`.
+3. **الفجوة الصخرية ولغز الحبر:** أعمدة تثبيت `anchors[0]` + عقدة ختم حبري (`"ink_conduit"`) تفتح الجسر/البوابة الروحية عند رسم الحبر، بحراسة `wind_sentinel`.
+4. **ممر الصدى ولغز الظل المنفصل:** حاجز ريح ومسلة رنين ظل تُفعَّل بالظل المنفصل وتفتح اختصارًا (`shortcut`) نحو المنطقة 2.
+5. **الملاذ السري خلف الشلال:** منطقة اختيارية خلف زوج التثبيت `anchors[1]` تضم مخطوطة ذكرى قديمة.
+6. **فناء الجدارية الصامتة:** مسلة جدارية ضخمة تسرد بصمت أصل جرح أرفان وتدمير التنين، مع مواجهة تكتيكية (`broken_guardian` + `wind_sentinel` + `corrupted_spirit`).
+7. **ساحة أرفان — أجراس الريح المكسورة (`boss_arena_center`):** ساحة دائرية (`radius ~15m`) على حافة الجرف بـ6 أعمدة `Ink Anchor` وأجراس وألوية وضباب طبقي.
 
-### Realm 6: بلوڤين — Blovin (`blovin`)
-- **Theme & Palette:** High snow-paper mountain ridges with pale frost wash; ambient `wind_loop`.
-- **Landmarks & Layout:** Ice-traction paths (`has_ice_slip = true` lowering warrior friction), periodic mountain tremors emitting `blovin_tremor` haptics/SFX, 3 wayfarer cairns (side quest), frost arena.
-- **Guardian (`[PROPOSAL]`):** **مورڤان (Morvan — Frost Guardian `[PROPOSAL]`)**. Tremor stomps and frost-slide waves countered by anchored Ink Bridges; unlocks `frost_anchor`.
+## 4. تنقية نيهيلور واستراتيجية الذاكرة (`WorldStreamer`)
 
-### Realm 7: أنيڤورا — Anivora (`anivora`)
-- **Theme & Palette:** The warrior's ruined childhood village in somber ash-and-paper wash; ambient `rain_loop`.
-- **Landmarks & Layout:** Ruined timber/stone village arches, 3 glowing village memory shrines (side quest), Masked Watcher silhouette landmark, and village courtyard arena beneath overhead **Ink Dragon** swoops.
-- **Guardian (`[PROPOSAL]` Guardian / Canonical Dragon Presence):** **حارس الأطلال (Anivora Warden `[PROPOSAL]`)** paired with live `DragonRig` overhead ink hazards; unlocks `blade_shadow_union`.
-
-### Realm 8: ميكاڤور — Mekavor (`mekavor`)
-- **Theme & Palette:** Monumental clockwork seal terraces with rotating ink-etched gears (`build_clockwork_ring_mesh`); ambient `wind_loop`.
-- **Landmarks & Layout:** Chasm bridge anchors combined with cover pillars, rotating seal rings, 3 celestial rings (side quest), foundry arena.
-- **Guardian (`[PROPOSAL]`):** **أركوس (Arkos — Gear Architect `[PROPOSAL]`)**. Rotating seal-beam sweeps and chasm shifts demanding simultaneous Barrier and Bridge tactics; unlocks `dual_construct` (raises active construct cap from 1 to 2: one Bridge + one Barrier).
-
-### Realm 9: نيهيلور — Nihilor (`nihilor`)
-- **Theme & Palette:** Stark bright raw white paper void suspended with floating architectural shards from the previous 8 realms (`has_final_bridge = true`); ambient `wind_loop`.
-- **Three-Stage Endgame Flow (Canonical):**
-  1. **Stage 1 — التنين الحبري (The Ink Dragon):** 14-bone 3D `DragonRig` circles the void, sweeps away outer paper platforms (**Paper-Edge Erasure**), and swoops low for counter-strikes. Defeating the Dragon unravels the warrior's Shadow.
-  2. **Stage 2 — الكوبري الأخير (The Final Bridge):** At the uncrossable abyss leading to the final white-page shrine, triggering the Final Bridge causes the Shadow to permanently sacrifice itself (`ShadowCompanion.sacrifice_for_final_bridge()`), solidifying an eternal black ink bridge and setting `SaveManager.state.shadow_lost = true`.
-  3. **Stage 3 — المعلّم بلا قناع (The Unmasked Teacher):** Across the bridge, the Teacher removes the mask and challenges the Shadowless warrior in the game's strongest martial duel, culminating in `EventBus.game_victory_reached` and Credits.
+- **نيهيلور (`_build_nihilor_floating_fragments`):** تنظيف الأرضية لإزالة التلطيخ الوردي المرفوض في الصورة `05` واستبداله بحجر ورق نظيف وضباب طبقي خفيف حول الشظايا العائمة المقصودة فنيًا.
+- **عالم واحد في الذاكرة:** `src/world/world_streamer.gd` يفرّغ العالم السابق وموارده ومراجع الملاحة والأحبار المؤقتة بالكامل قبل تحميل العالم الجديد؛ هدف ذاكرة اللعبة الكلي منضبط مع مضيف `7.28 GiB RAM` و`512 MB UMA VRAM` (مع بقاء قياس التنقل لـ5 دورات متتالية ضمن `Phase 3`).

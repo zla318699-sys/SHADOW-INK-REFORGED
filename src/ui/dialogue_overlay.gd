@@ -1,6 +1,9 @@
 class_name DialogueOverlay
 extends Control
 
+# SHADOW INK — REFORGED V2.0
+# Minimal warm-parchment / ink dialogue scroll with crisp RTL Arabic shaping.
+
 signal dialogue_started
 signal dialogue_finished
 
@@ -35,16 +38,16 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	margin.offset_top = -196.0
+	margin.offset_top = -188.0
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 90)
-	margin.add_theme_constant_override("margin_right", 90)
+	margin.add_theme_constant_override("margin_left", 96)
+	margin.add_theme_constant_override("margin_right", 96)
 	margin.add_theme_constant_override("margin_bottom", 24)
 	add_child(margin)
 
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", InkUiTheme.make_ink_panel(1, 4, 0.93))
+	_panel.add_theme_stylebox_override("panel", InkUiTheme.make_paper_panel(1, 8, 0.92))
 	_panel.gui_input.connect(_on_panel_gui_input)
 	margin.add_child(_panel)
 
@@ -52,59 +55,61 @@ func _build_ui() -> void:
 	hbox.add_theme_constant_override("separation", 16)
 	_panel.add_child(hbox)
 
-	var seal_bar := ColorRect.new()
-	seal_bar.name = "CrimsonSealBar"
-	seal_bar.custom_minimum_size = Vector2(5.0, 0.0)
-	seal_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	seal_bar.color = InkUiTheme.CRIMSON_SEAL
-	hbox.add_child(seal_bar)
-
 	var text_col := VBoxContainer.new()
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_col.add_theme_constant_override("separation", 8)
+	text_col.add_theme_constant_override("separation", 6)
 	hbox.add_child(text_col)
 
 	var top_bar := HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 12)
 	text_col.add_child(top_bar)
 
-	_speaker_lbl = Label.new()
-	_speaker_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_speaker_lbl.add_theme_font_size_override("font_size", 19)
-	_speaker_lbl.add_theme_color_override("font_color", Color(0.92, 0.62, 0.54, 1.0))
-	top_bar.add_child(_speaker_lbl)
-
 	_counter_lbl = Label.new()
 	_counter_lbl.set_meta("force_ltr", true)
 	_counter_lbl.add_theme_font_size_override("font_size", 13)
-	_counter_lbl.add_theme_color_override("font_color", Color(0.84, 0.80, 0.72, 0.75))
+	_counter_lbl.add_theme_color_override("font_color", InkUiTheme.INK_MUTED)
 	top_bar.add_child(_counter_lbl)
 
+	_speaker_lbl = Label.new()
+	_speaker_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_speaker_lbl.add_theme_font_size_override("font_size", 18)
+	_speaker_lbl.add_theme_color_override("font_color", InkUiTheme.CRIMSON_SEAL)
+	top_bar.add_child(_speaker_lbl)
+
 	_body_lbl = Label.new()
-	_body_lbl.custom_minimum_size = Vector2(0.0, 74.0)
+	_body_lbl.custom_minimum_size = Vector2(0.0, 66.0)
+	_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_lbl.add_theme_font_size_override("font_size", 21)
-	_body_lbl.add_theme_color_override("font_color", InkUiTheme.PAPER_TEXT)
+	_body_lbl.add_theme_font_size_override("font_size", 20)
+	_body_lbl.add_theme_color_override("font_color", InkUiTheme.INK_DEEP)
 	text_col.add_child(_body_lbl)
 
 	var controls_row := HBoxContainer.new()
-	controls_row.alignment = BoxContainer.ALIGNMENT_END
+	controls_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	controls_row.add_theme_constant_override("separation", 10)
 	text_col.add_child(controls_row)
 
-	_btn_skip = Button.new()
-	_btn_skip.custom_minimum_size = Vector2(96.0, 36.0)
-	_btn_skip.add_theme_font_size_override("font_size", 15)
-	InkUiTheme.style_button(_btn_skip, false, true)
-	_btn_skip.pressed.connect(skip_dialogue)
-	controls_row.add_child(_btn_skip)
-
 	_btn_next = Button.new()
-	_btn_next.custom_minimum_size = Vector2(112.0, 36.0)
-	_btn_next.add_theme_font_size_override("font_size", 16)
+	_btn_next.custom_minimum_size = Vector2(108.0, 34.0)
+	_btn_next.add_theme_font_size_override("font_size", 15)
 	InkUiTheme.style_button(_btn_next, true, false)
 	_btn_next.pressed.connect(advance_line)
 	controls_row.add_child(_btn_next)
+
+	_btn_skip = Button.new()
+	_btn_skip.custom_minimum_size = Vector2(88.0, 34.0)
+	_btn_skip.add_theme_font_size_override("font_size", 14)
+	InkUiTheme.style_button(_btn_skip, false, false)
+	_btn_skip.pressed.connect(skip_dialogue)
+	controls_row.add_child(_btn_skip)
+
+	var seal_bar := ColorRect.new()
+	seal_bar.name = "CrimsonSealBar"
+	seal_bar.custom_minimum_size = Vector2(4.0, 0.0)
+	seal_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	seal_bar.color = InkUiTheme.CRIMSON_SEAL
+	hbox.add_child(seal_bar)
 
 	_refresh_labels()
 
@@ -176,10 +181,9 @@ func _render_current_line() -> void:
 	_counter_lbl.text = "%d / %d" % [_index + 1, _lines.size()]
 	var is_ar: bool = InkUiTheme.is_arabic()
 	var is_last: bool = (_index + 1 >= _lines.size())
-	if is_last:
-		_btn_next.text = "متابعة" if is_ar else "Finish"
-	else:
-		_btn_next.text = "التالي" if is_ar else "Next"
+	_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if is_ar else HORIZONTAL_ALIGNMENT_LEFT
+	_speaker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if is_ar else HORIZONTAL_ALIGNMENT_LEFT
+	_btn_next.text = ("متابعة" if is_ar else "Finish") if is_last else ("التالي" if is_ar else "Next")
 	InkUiTheme.apply_rtl_tree(self, is_ar)
 
 

@@ -106,6 +106,9 @@ func reset_shown_beats() -> void:
 func _on_realm_loaded(realm_id: String, _display_name_ar: String, is_healed: bool) -> void:
 	if is_healed:
 		return
+	var p: Node = get_parent()
+	if p != null and p.has_method("is_in_gameplay") and not bool(p.call("is_in_gameplay")):
+		return
 	if realm_id == "teravin" and not _shown_beats.has("opening_awakening"):
 		play_opening_sequence(false)
 	elif realm_id == "noxil" and not _shown_beats.has("masked_watcher_noxil"):

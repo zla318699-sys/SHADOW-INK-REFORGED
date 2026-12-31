@@ -1,27 +1,41 @@
-# KNOWN_ISSUES.md — SHADOW INK Issues, Risks & Blockers
+# المشكلات المعروفة والحدود المتبقية — SHADOW INK: REFORGED
 
-Last Updated: `2026-12-30` (Pass 2 — Verified QA & Build State)
+> **منهجية الصدق الهندسي:** يفصل هذا الملف بين **النواقص المؤجلة عمدًا**، و**قصور بيئة القياس السحابية**، و**الملاحظات البصرية الطفيفة المتبقية بعد Pass التجميل (`#44`)** التي رُصدت بالمعاينة المباشرة للصور التسع.
+> **مقياس الحالات المعتمد:** `VERIFIED` · `IMPLEMENTED_UNVERIFIED` · `PARTIAL` · `BLOCKED` · `NOT_STARTED` · `PENDING_USER_APPROVAL`.
 
-## 1. Active Platform Blockers (`BLOCKED`)
-| ID | Area | Severity | Status | Description & Resolution Path |
+---
+
+## 1. القيود المؤجلة عمدًا والمعلقات بانتظار المستخدم
+
+| المعرّف | الأولوية | الوصف | الحالة | المرجع / شرط الإغلاق |
 | --- | --- | --- | --- | --- |
-| `KI-001` | Physical Android Device Testing | High | `BLOCKED` | `adb.exe devices` returned an empty device list (`ADB_EXIT=0`). Real-device touch latency, phone Vulkan/GLES3 FPS, vibration feel, and 20-minute thermal stability cannot be verified without a physical Android phone connected over USB (Android emulators are prohibited on this `7.28 GiB` host). **Next step:** Connect phone over USB debugging and run `adb.exe install -r "D:\SHADOW-INK\Game\builds\android\ShadowInk-v1.0-debug.apk"`. |
-| `KI-002` | iOS Build & Runtime | Medium | `BLOCKED` | iOS `.ipa` export, Metal validation, and Apple code signing require macOS + Xcode + Apple Developer credentials and cannot run on Windows 11. No iOS build is claimed on this host. |
+| **KI-SCOPE-01** | مخطط | **العوالم 2–8 متروكة دون توسعة/تعميم عمدًا:** لم يُعدَّل `_build_drazora` حتى `_build_mekavor` ولم تُحسم أسماء/جروح العوالم 5–8 غير الكانونية (`[مقترح — بانتظار اعتماد المستخدم]`). | **`NOT_STARTED`** | اعتماد المستخدم لبوابة الخطوة 14 لشريحة **تيراڤين** أولًا. |
+| **KI-HW-01** | عالية | **قصور القياس السحابي (`Mesa llvmpipe` / `lavapipe`):** أرقام الإطارات (`6.73–10.76 FPS`) هي رندرة CPU برمجية فقط ولا تعكس أداء `AMD Radeon(TM) Graphics (512 MB UMA, ~7GB RAM)` أو هاتف Android حقيقي. | **`PARTIAL`** | تشغيل المستخدم لـ`Play-ShadowInk-Compatibility.cmd` على Windows وإرسال قياس الأداء الفعلي. |
+| **KI-HW-02** | عالية | **اختبار الجهاز الحقيقي (Windows & Android) والتجربة البشرية (`Section 32`):** لا يوجد جهاز Windows أو هاتف Android متصل في هذه البيئة؛ إحساس الضربات والصوت الطبيعي واللمس والحرارة غير مختبرة بشريًا. | **`PENDING_USER_APPROVAL`** | اختبار المستخدم على لابتوب Windows ثم Android في المرحلة 19. |
+| **KI-EXP-01** | متوسطة | **تصدير `Windows .exe` و`Android .apk` غير منفّذ:** لا توجد حزم ثنائية مبنية في Wave 3؛ كما أن حقول `keystore/*` الستة مفرّغة عمدًا للأمان. | **`NOT_STARTED`** | بوابة الخطوة 14 + تجهيز Android SDK الرسمي في الخطوة 19. |
+| **KI-ENV-01** | منخفضة | **فارق إصدار Java في السحابة + حقل JSON في التمريرة:** المثبت في السحابة `OpenJDK 21` (مدعوم لكن الموصى به `OpenJDK 17`). كما يسجل `after_reforged_metrics.json` حقل `"rendering_method": "gl_compatibility"` داخل تمريرة `vulkan` لأن `ProjectSettings` يقرأ ملف `project.godot` رغم تشغيل `--rendering-driver vulkan`. | **`PARTIAL`** | التحقق من JDK 17/21 عند إعداد التصدير بالخطوة 19، وقراءة الـdriver الفعلي من `RenderingServer` مستقبلاً. |
+| **KI-LOC-01** | منخفضة | **مسار المحرك داخل `.cmd`:** يشير `Play-ShadowInk-Compatibility.cmd` و`Play-ShadowInk-Mobile.cmd` إلى `D:\SHADOW-INK\Phase-1\Engine\Godot_v4.8-stable_win64.exe`. | **`PENDING_USER_APPROVAL`** | تعديل `GODOT_EXE` إن كان Godot 4.8 في مسار مختلف على جهاز المستخدم. |
 
-## 2. Open Non-Blocking Items & Pending User Decisions (`PARTIAL` / Minor)
-| ID | Area | Severity | Status | Description & Mitigation |
+---
+
+## 2. ملاحظات بصرية طفيفة مرصودة للموجة القادمة (`PARTIAL`)
+
+| المعرّف | الخطورة | اللقطة | الوصف الدقيق المرصود بالمعاينة المباشرة | التحسين المستهدف لاحقًا |
 | --- | --- | --- | --- | --- |
-| `KI-003` | Part II Guardian Canon Sign-Off | Medium | `PARTIAL` | Guardians 5, 6, and 8 (`Kalith / كاليث`, `Morvan / مورڤان`, `Arkos / أركوس`) and Realm 7's Guardian title (`Anivora Warden`) remain explicitly marked `[PROPOSAL]` per `DESIGN/canon.md` until the user approves or renames them. |
-| `KI-008` | Default Godot Launcher Icon in Debug APK | Low | `PARTIAL` | `ShadowInk-v1.0-debug.apk` currently uses the default Godot launcher icon because no custom `application/config/icon` PNG has been authored/approved yet. Does not affect APK installation or gameplay; add custom Sumi-e brush-seal icon before release. |
-| `KI-009` | Windows iGPU Frame Rate During High-Preset Capture | Low | `PARTIAL` | During windowed `1280x720` synchronous screenshot readback on `High` preset, the host's integrated AMD Radeon 740M ran at ~`10–14 FPS`. Synchronous PNG capture stalls the GPU pipeline; use `Medium` (`0.90` scale, `30 FPS` cap) or `Low` (`0.75` scale) during interactive play on weak iGPUs, and measure steady-state FPS on real Android hardware once `KI-001` unblocks. |
-| `KI-012` | Dragon Ribbon-Trail Initial-Frame Artifact (Cosmetic) | Low | `PARTIAL` | Coordinator visual review of `05-nihilor-3d-ink-dragon.png` (#19) observed a faint thin diagonal ribbon-trail line extending from the Dragon's tail on the initial Nihilor capture frame (prior to ribbon history buffer warm-up). Cosmetic only; clear or pre-seed the `ImmediateMesh` trail buffer on `DragonRig` spawn/teleport in a future polish pass. |
+| **KI-VIS-01** | متوسطة | `01`, `05` | **ربط الساق الخلفية للتنين وظهور طرف الذيل:** تبدو الساق الخلفية للتنين الحبري مفصولة قليلًا عن الجذع عند زاوية الكاميرا القريبة في `01` و`05`، ويُقطع طرف الذيل العُلوي خارج الحافة العليا. | توحيد موصل المفصل الخلفي مع عظام `DragonSkeleton` وتعديل زاوية الكاميرا أو ارتفاع المسار لاحتواء الذيل ذي الـ7 أشرطة كاملًا. |
+| **KI-VIS-02** | متوسطة | `09` | **تداخل موضعي للعدو مع البطل في لقطة القتال:** يقف العدو الأقرب متداخلًا جزئيًا مع كتف البطل الأيسر أثناء لحظة الصد في `09-combat-parry-game-feel.png`. | تفريق مسافات التموضع وإرجاع الكاميرا خطوة بسيطة لإبراز أثر هلال الضربة وحلقة الصد القرمزية بوضوح أكبر. |
+| **KI-VIS-03** | منخفضة | `08` | **تفاصيل الجدارية الصامتة والشلال:** المسلة الجدارية واضحة الشكل ولكن نحتها الرمزي بسيط نسبيًا، ولا يظهر تدفق الشلال والملاذ السري بوضوح داخل اللقطة `08`. | تعميق نقش الجدارية وتخصيص زاوية أو لقطة مرافقة تُبرز الشلال وحافة الملاذ السري خلفه. |
+| **KI-VIS-04** | منخفضة | `02–05` | **كثافة وتكوين العشب + `Draw Calls` في تيراڤين:** تبدو بعض خُصل العشب الأرضي كمثلثات حادة متفرقة؛ وارتفع `DC` في `02/03` من `250/273` إلى `320/321` بسبب المرفقات النحتية رغم خفض المثلثات (`-30%` / `-52%`). | تحسين أشكال خصل العشب ودمج المواد الثابتة (`Atlas/Batching`) إذا أظهر قياس Windows الفعلي أي حاجة. |
+| **KI-VIS-05** | منخفضة | `05`, `06`, `07` | **تفاصيل لقطات صغيرة:** فانوس بعيد محمر في عمق `05`؛ البطل والظل متقاربان قليلًا في `06` مع جزء دقيق منفصل حول ذراع الظل؛ وملصق حالة الظل في `07` ما زال يقرأ `الظل: ملازم` رغم وضع الفصل. | تهدئة لون فانوس خلفية `05`، تحسين ذراع الظل في `06`، وتحديث نص حالة الظل في مشهد `07` ليطابق الحالة المعروضة. |
 
-## 3. Resolved & Mitigated Items (`VERIFIED`)
-| ID | Area | Status | Resolution Evidence |
-| --- | --- | --- | --- |
-| `KI-004` | Host `7.28 GiB` RAM Concurrency Limit | `VERIFIED` (Mitigated) | Strictly sequential Godot runs + `use_gradle_build=false` precompiled APK export + single-realm `WorldStreamer` completed all 142 tests and APK export cleanly (`383`–`715 MiB` FreeRAM maintained, zero OOM). |
-| `KI-005` | Pass 1 Pre-QA Unverified Code State | `VERIFIED` (Resolved) | Resolved by `@qa-builder` Pass 2: headless import (`0` errors), `142/142 PASS` across `mobile` & `gl_compatibility`, `5/5` Vulkan PNG screenshots, Windows launchers (`EXIT_CODE=0`), and signed Android Debug APK (`53.97 MiB`, `apksigner` `v2`/`v3` verified). |
-| `KI-006` | `Game Design Research Bible` File Absent | `VERIFIED` (Documented) | No separate 55-game / 15-game research file existed on `D:\` (`NOT_FOUND`). Disclosed transparently in `GAME_DESIGN_BIBLE.md` and `DECISION_LOG.md` (`ADR-001`). |
-| `KI-007` | Debug Keystore Not For Store Distribution | `VERIFIED` (Expected) | `ShadowInk-v1.0-debug.apk` uses local `debug.keystore` (`CN=Android Debug, O=Android, C=US`) strictly for local testing. Store releases require a separate private release keystore. |
-| `KI-010` | Off-Tree `get_tree()` Error in `enemy_base.gd` / `boss_base.gd` | `VERIFIED` (Fixed) | Detected during `nine_realms_and_save_test.gd` (#15), fixed by `@enemies-bosses` (#16) with `is_inside_tree()` guards, re-verified with `0` errors across all 40 tests on both renderers. |
-| `KI-011` | Windows `.cmd` Launcher Parenthesis Syntax Bug | `VERIFIED` (Fixed) | Fixed by `@qa-builder` in `Play-ShadowInk-Mobile.cmd` and `Play-ShadowInk-Compatibility.cmd`; both verified with `EXIT_CODE=0` and `0`-byte `evidence\launch-error.log`. |
+---
+
+## 3. العيوب الحرجة التي أُغلِقت بالكامل في Wave 3 (`VERIFIED`)
+
+- إزالة فراغ الـ`60%` والختم البدائي `"حبر"` من القائمة الرئيسية (`01`).
+- القضاء على التبييض الفاقع والخط القطري في سماء `05` والتلطيخ الوردي لأرضية نيهيلور.
+- إخفاء مجسم سمكة القرش البدائي `Shadow_taper` واستبداله بشظية تنين حبرية ذات 8 حالات.
+- استبدال ألواح `BoxMesh` وحلقات `TorusMesh` البرتقالية السميكة بأشرطة حبر عضوية (`ALPHA_SCISSOR`) وأختام أرضية رفيعة.
+- استبدال الكرة البرتقالية الطافية فوق الفوانيس بلهب داخلي دافئ داخل الهيكل.
+- إصلاح اختطاف `Heavy Cleave` إلى `finisher` على عدو بصحة كاملة (`30/31 -> 31/31 PASS`).
+- إزالة جميع قيم التوقيع والأسرار من `export_presets.cfg`.

@@ -1,10 +1,9 @@
 class_name ThirdPersonCamera
 extends Node3D
 
-## Smooth third-person action camera for SHADOW INK.
-## Supports EXPLORATION, COMBAT, LOCK_ON, BOSS, and CONTEXTUAL framing modes,
-## Layer-1-only wall collision avoidance, touch/mouse look delta, target lock-on,
-## recenter behind warrior, and accessibility-aware trauma shake.
+## Smooth third-person action camera for SHADOW INK — REFORGED.
+## Supports EXPLORATION, COMBAT, LOCK_ON, BOSS (low wide heroic frame for 2.75m Arvan/Dragon),
+## CONTEXTUAL / CINEMATIC, and Main Menu live diorama override.
 
 enum CameraMode {
 	EXPLORATION,
@@ -14,7 +13,7 @@ enum CameraMode {
 	CONTEXTUAL,
 }
 
-const MIN_PITCH := -0.24
+const MIN_PITCH := -0.26
 const MAX_PITCH := 0.84
 const WALL_MARGIN := 0.28
 const BASE_LOOK_SENS := 0.0042
@@ -25,8 +24,8 @@ var _lock_target: Node3D = null
 
 var _mode: CameraMode = CameraMode.EXPLORATION
 var _yaw: float = 0.0
-var _pitch: float = 0.26
-var _current_distance: float = 6.0
+var _pitch: float = 0.24
+var _current_distance: float = 6.2
 var _current_fov: float = 60.0
 var _current_pivot: Vector3 = Vector3.ZERO
 var _initialized: bool = false
@@ -37,6 +36,11 @@ var _shake_clock: float = 0.0
 var _contextual_focus: Vector3 = Vector3.ZERO
 var _contextual_distance: float = 7.4
 var _contextual_pitch: float = 0.24
+
+var _diorama_override: bool = false
+var _diorama_pos: Vector3 = Vector3.ZERO
+var _diorama_look: Vector3 = Vector3.ZERO
+var _diorama_fov: float = 48.0
 
 
 func _ready() -> void:
@@ -56,7 +60,7 @@ func _ensure_camera() -> void:
 		add_child(_camera)
 	_camera.fov = _current_fov
 	_camera.near = 0.1
-	_camera.far = 180.0
+	_camera.far = 220.0
 	_camera.current = true
 
 
@@ -74,7 +78,9 @@ func _get_camera_sensitivity() -> float:
 func _is_reduce_shake_enabled() -> bool:
 	var save_mgr: Node = _get_save_manager()
 	if save_mgr != null and save_mgr.has_method("get_setting"):
-		return bool(save_mgr.call("get_setting", "reduce_shake", false))
+		if bool(save_mgr.call("get_setting", "reduce_shake", false)):
+			return true
+		return not bool(save_mgr.call("get_setting", "camera_shake", true))
 	return false
 
 
@@ -124,7 +130,7 @@ func set_mode(mode_name: String) -> void:
 			_mode = CameraMode.LOCK_ON
 		"BOSS":
 			_mode = CameraMode.BOSS
-		"CONTEXTUAL":
+		"CONTEXTUAL", "CINEMATIC":
 			_mode = CameraMode.CONTEXTUAL
 		_:
 			_mode = CameraMode.EXPLORATION
@@ -147,12 +153,31 @@ func get_mode_name() -> String:
 
 func set_contextual_focus(world_pos: Vector3, distance: float = 7.4, pitch_override: float = 0.24) -> void:
 	_contextual_focus = world_pos
-	_contextual_distance = clampf(distance, 3.5, 16.0)
+	_contextual_distance = clampf(distance, 3.5, 18.0)
 	_contextual_pitch = clampf(pitch_override, MIN_PITCH, MAX_PITCH)
 	_mode = CameraMode.CONTEXTUAL
 
 
+func set_menu_diorama_view(cam_pos: Vector3, look_target: Vector3, fov: float = 48.0) -> void:
+	_ensure_camera()
+	_diorama_override = true
+	_diorama_pos = cam_pos
+	_diorama_look = look_target
+	_diorama_fov = fov
+	if _camera != null:
+		_camera.global_position = cam_pos
+		if cam_pos.distance_to(look_target) > 0.05:
+			_camera.look_at(look_target, Vector3.UP)
+		_camera.fov = fov
+
+
+func clear_menu_diorama_view() -> void:
+	_diorama_override = false
+
+
 func apply_look_delta(delta_px: Vector2) -> void:
+	if _diorama_override:
+		return
 	var sens: float = _get_camera_sensitivity()
 	_yaw -= delta_px.x * BASE_LOOK_SENS * sens
 	_pitch = clampf(_pitch + delta_px.y * BASE_LOOK_SENS * sens, MIN_PITCH, MAX_PITCH)
@@ -172,7 +197,7 @@ func recenter_behind_target() -> void:
 	if facing_vec.length_squared() > 0.001:
 		facing_vec = facing_vec.normalized()
 		_yaw = atan2(-facing_vec.x, -facing_vec.z)
-	_pitch = 0.26
+	_pitch = 0.24
 
 
 func add_trauma(amount: float) -> void:
@@ -189,35 +214,41 @@ func snap_to_target() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not _diorama_override and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		apply_look_delta(mm.relative)
 
 
 func _process(delta: float) -> void:
 	_ensure_camera()
+	if _diorama_override:
+		_camera.global_position = _diorama_pos
+		if _diorama_pos.distance_to(_diorama_look) > 0.05:
+			_camera.look_at(_diorama_look, Vector3.UP)
+		_camera.fov = _diorama_fov
+		return
 	_update_camera_transform(delta, false)
 
 
 func _get_mode_params() -> Dictionary:
 	match _mode:
 		CameraMode.COMBAT:
-			return {"dist": 6.7, "height": 2.30, "fov": 63.0, "shoulder": 0.42}
+			return {"dist": 6.8, "height": 2.22, "fov": 63.0, "shoulder": 0.42}
 		CameraMode.LOCK_ON:
-			return {"dist": 6.4, "height": 2.25, "fov": 62.0, "shoulder": 0.62}
+			return {"dist": 6.5, "height": 2.18, "fov": 62.0, "shoulder": 0.62}
 		CameraMode.BOSS:
-			return {"dist": 8.6, "height": 3.05, "fov": 66.0, "shoulder": 0.0}
+			# Lower & wider heroic angle so 2.75m Arvan & the 14-bone Dragon tower dramatically!
+			return {"dist": 9.4, "height": 2.35, "fov": 68.0, "shoulder": 0.0}
 		CameraMode.CONTEXTUAL:
-			return {"dist": _contextual_distance, "height": 2.45, "fov": 58.0, "shoulder": 0.0}
+			return {"dist": _contextual_distance, "height": 2.40, "fov": 56.0, "shoulder": 0.0}
 		_:
-			return {"dist": 6.0, "height": 2.05, "fov": 60.0, "shoulder": 0.34}
+			return {"dist": 6.2, "height": 2.08, "fov": 60.0, "shoulder": 0.34}
 
 
 func _update_camera_transform(delta: float, instant: bool) -> void:
 	if _camera == null:
 		return
 
-	# Auto-release invalid or defeated lock target.
 	if _lock_target != null:
 		if not is_instance_valid(_lock_target):
 			_lock_target = null
@@ -229,44 +260,38 @@ func _update_camera_transform(delta: float, instant: bool) -> void:
 				_mode = CameraMode.EXPLORATION
 
 	var params: Dictionary = _get_mode_params()
-	var target_dist: float = float(params.get("dist", 6.0))
-	var target_height: float = float(params.get("height", 2.05))
+	var target_dist: float = float(params.get("dist", 6.2))
+	var target_height: float = float(params.get("height", 2.08))
 	var target_fov: float = float(params.get("fov", 60.0))
 	var shoulder_x: float = float(params.get("shoulder", 0.34))
 
-	var base_pivot: Vector3 = global_position + Vector3(0.0, 1.35, 0.0)
+	var base_pivot: Vector3 = global_position + Vector3(0.0, 1.38, 0.0)
 	if _follow_target != null and is_instance_valid(_follow_target):
-		base_pivot = _follow_target.global_position + Vector3(0.0, 1.38, 0.0)
+		base_pivot = _follow_target.global_position + Vector3(0.0, 1.40, 0.0)
 
 	var look_target: Vector3 = base_pivot
 	if _mode == CameraMode.CONTEXTUAL:
-		look_target = base_pivot.lerp(_contextual_focus, 0.55)
+		look_target = base_pivot.lerp(_contextual_focus, 0.58)
 		_pitch = lerpf(_pitch, _contextual_pitch, 1.0 if instant else clampf(delta * 5.0, 0.0, 1.0))
 	elif _lock_target != null and (_mode == CameraMode.LOCK_ON or _mode == CameraMode.BOSS):
-		var target_pos: Vector3 = _lock_target.global_position + Vector3(0.0, 1.25, 0.0)
+		var target_pos: Vector3 = _lock_target.global_position + Vector3(0.0, 1.75 if _mode == CameraMode.BOSS else 1.25, 0.0)
 		var to_enemy: Vector3 = target_pos - base_pivot
 		var to_flat := Vector3(to_enemy.x, 0.0, to_enemy.z)
 		if to_flat.length_squared() > 0.25:
 			var desired_yaw: float = atan2(-to_flat.x, -to_flat.z)
 			var yaw_blend: float = 1.0 if instant else (1.0 - exp(-7.5 * maxf(delta, 0.001)))
 			_yaw = lerp_angle(_yaw, desired_yaw, yaw_blend)
-		var focus_weight: float = 0.42 if _mode == CameraMode.BOSS else 0.34
-		look_target = base_pivot.lerp(target_pos, focus_weight)
+		look_target = base_pivot.lerp(target_pos, 0.46 if _mode == CameraMode.BOSS else 0.34)
 
 	var pivot_blend: float = 1.0 if (instant or not _initialized) else (1.0 - exp(-12.0 * maxf(delta, 0.001)))
 	_current_pivot = _current_pivot.lerp(base_pivot, pivot_blend) if _initialized else base_pivot
 	_initialized = true
 
-	var local_offset := Vector3(
-		shoulder_x,
-		target_height + sin(_pitch) * target_dist * 0.52,
-		cos(_pitch) * target_dist
-	)
+	var local_offset := Vector3(shoulder_x, target_height + sin(_pitch) * target_dist * 0.48, cos(_pitch) * target_dist)
 	var rotated_offset: Vector3 = local_offset.rotated(Vector3.UP, _yaw)
 	var desired_pos: Vector3 = _current_pivot + rotated_offset
 	var desired_len: float = rotated_offset.length()
 
-	# Raycast collision avoidance strictly against Layer 1 (Terrain).
 	var safe_dist: float = desired_len
 	if is_inside_tree() and get_world_3d() != null:
 		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -285,18 +310,13 @@ func _update_camera_transform(delta: float, instant: bool) -> void:
 	var final_dir: Vector3 = rotated_offset.normalized() if desired_len > 0.001 else Vector3(0.0, 0.3, 1.0).normalized()
 	var final_pos: Vector3 = _current_pivot + final_dir * _current_distance
 
-	# Trauma-based subtle camera shake respecting accessibility reduce_shake setting.
 	var shake_offset := Vector3.ZERO
 	if _trauma > 0.0:
 		_shake_clock += delta * 28.0
 		_trauma = maxf(0.0, _trauma - delta * 1.9)
 		if not _is_reduce_shake_enabled():
-			var shake_mag: float = _trauma * _trauma * 0.24
-			shake_offset = Vector3(
-				sin(_shake_clock * 1.7) * shake_mag,
-				cos(_shake_clock * 2.3) * shake_mag * 0.85,
-				sin(_shake_clock * 1.1) * shake_mag * 0.4
-			)
+			var shake_mag: float = _trauma * _trauma * 0.22
+			shake_offset = Vector3(sin(_shake_clock * 1.7) * shake_mag, cos(_shake_clock * 2.3) * shake_mag * 0.85, sin(_shake_clock * 1.1) * shake_mag * 0.4)
 
 	_camera.global_position = final_pos + shake_offset
 	if _camera.global_position.distance_to(look_target) > 0.05:

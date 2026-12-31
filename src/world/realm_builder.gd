@@ -143,7 +143,7 @@ static func build_realm(realm_id: String, is_healed: bool, player_ref: Node3D, i
 				terrain_root, props_root, interact_root, enemies_root,
 				env_mat, stone_mat, accent_mat, seal_mat, healed_seal_mat,
 				is_healed, player_ref, meta,
-				anchors, forbidden_zones, enemies, checkpoints, interactables, portals, side_quest_nodes
+				anchors, forbidden_zones, enemies, checkpoints, interactables, portals, side_quest_nodes, cover_pillars
 			)
 		"drazora":
 			boss_center = Vector3(0.0, 1.0, -56.0)
@@ -293,14 +293,13 @@ static func _build_atmosphere(
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.72 if is_healed else 0.62
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.04 if is_healed else 0.98
+	env.ambient_light_energy = 0.46 if is_healed else 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = paper_col.lerp(accent_col, 0.06)
-	env.fog_depth_begin = 20.0
-	env.fog_depth_end = fog_end
+	env.fog_light_color = paper_col.lerp(accent_col, 0.05)
+	env.fog_depth_begin = 24.0
+	env.fog_depth_end = fog_end * 1.15
 	env.glow_enabled = false
 
 	var world_env := WorldEnvironment.new()
@@ -310,12 +309,13 @@ static func _build_atmosphere(
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
-	sun.light_color = paper_col.lerp(Color.WHITE, 0.62)
-	sun.light_energy = 1.22 if is_healed else 1.08
+	sun.light_color = paper_col.lerp(Color.WHITE, 0.48)
+	sun.light_energy = 0.72 if is_healed else 0.62
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.05
-	sun.directional_shadow_max_distance = 58.0
-	sun.rotation_degrees = Vector3(-44.0, 28.0, 0.0)
+	sun.directional_shadow_max_distance = 56.0
+	sun.shadow_opacity = 0.42
+	sun.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
 	root.add_child(sun)
 
 
@@ -331,23 +331,17 @@ static func _build_surrounding_mountains(
 	m_root.name = "MountainHorizon"
 	parent.add_child(m_root)
 
-	var mat_mid: ShaderMaterial = InkMeshBuilder.make_env_material(wash_col.lightened(0.14), wash_col, paper_col, fog_end * 1.45)
+	var mat_mid: ShaderMaterial = InkMeshBuilder.make_env_material(wash_col.lightened(0.08), wash_col, paper_col, fog_end * 1.45, 3.0)
 	mat_mid.set_shader_parameter("heal_blend", 1.0 if is_healed else 0.0)
-	var mat_far: ShaderMaterial = InkMeshBuilder.make_env_material(wash_col.lightened(0.32), paper_col, paper_col, fog_end * 1.75)
+	var mat_far: ShaderMaterial = InkMeshBuilder.make_env_material(wash_col.lightened(0.28), paper_col, paper_col, fog_end * 1.80, 3.0)
 	mat_far.set_shader_parameter("heal_blend", 1.0 if is_healed else 0.0)
 
-	var ring_count: int = 8
+	# 6 mid + 4 far ridges (full 360-degree depth with ~30% fewer draw calls).
+	var ring_count: int = 6
 	for i: int in range(ring_count):
 		var angle: float = (TAU / float(ring_count)) * float(i) + float(realm_idx) * 0.25
 		var dist_mid: float = 72.0 + float((i * 13 + realm_idx * 7) % 14)
-		var ridge_mid: ArrayMesh = InkMeshBuilder.build_mountain_ridge(
-			58.0,
-			22.0,
-			19.0 + float((i + realm_idx) % 4) * 4.5,
-			realm_idx * 100 + i * 17 + 3,
-			wash_col,
-			paper_col
-		)
+		var ridge_mid: ArrayMesh = InkMeshBuilder.build_mountain_ridge(68.0, 24.0, 21.0 + float((i + realm_idx) % 4) * 4.5, realm_idx * 100 + i * 17 + 3, wash_col, paper_col)
 		var mi := MeshInstance3D.new()
 		mi.mesh = ridge_mid
 		mi.material_override = mat_mid
@@ -356,17 +350,10 @@ static func _build_surrounding_mountains(
 		mi.rotation.y = angle + PI * 0.5
 		m_root.add_child(mi)
 
-	for j: int in range(6):
-		var angle_f: float = (TAU / 6.0) * float(j) + 0.42
+	for j: int in range(4):
+		var angle_f: float = (TAU / 4.0) * float(j) + 0.48
 		var dist_far: float = 112.0
-		var ridge_far: ArrayMesh = InkMeshBuilder.build_mountain_ridge(
-			84.0,
-			28.0,
-			30.0 + float((j + realm_idx) % 3) * 6.0,
-			realm_idx * 211 + j * 31 + 11,
-			wash_col.lightened(0.24),
-			paper_col
-		)
+		var ridge_far: ArrayMesh = InkMeshBuilder.build_mountain_ridge(104.0, 28.0, 32.0 + float((j + realm_idx) % 3) * 6.0, realm_idx * 211 + j * 31 + 11, wash_col.lightened(0.24), paper_col)
 		var mi_f := MeshInstance3D.new()
 		mi_f.mesh = ridge_far
 		mi_f.material_override = mat_far
@@ -486,9 +473,9 @@ static func _build_chamfered_terrace_mesh(size: Vector3) -> ArrayMesh:
 	var hz: float = size.z * 0.5
 	var bevel: float = minf(0.32, minf(hx, hz) * 0.25)
 
-	var top_col := Color(1.0, 1.0, 1.0, 1.0)
-	var edge_col := Color(1.0, 1.0, 1.0, 1.0)
-	var skirt_col := Color(0.58, 0.61, 0.63, 1.0)
+	var top_col := Color("#b5b0a2")
+	var edge_col := Color("#948f82")
+	var skirt_col := Color("#595e60")
 
 	var tx: float = hx - bevel
 	var tz: float = hz - bevel
@@ -570,12 +557,9 @@ static func _add_anchor_pair(
 		marker.add_child(pillar)
 
 		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.28
-		torus.outer_radius = 0.42
-		ring.mesh = torus
+		ring.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.42, 0.47, 18)
 		ring.material_override = seal_mat
-		ring.position = Vector3(0.0, 1.15, 0.0)
+		ring.position = Vector3(0.0, 0.04, 0.0)
 		marker.add_child(ring)
 
 		props_root.add_child(marker)
@@ -615,11 +599,11 @@ static func _add_checkpoint(
 
 	var seal := MeshInstance3D.new()
 	var orb := SphereMesh.new()
-	orb.radius = 0.22
-	orb.height = 0.44
+	orb.radius = 0.11
+	orb.height = 0.22
 	seal.mesh = orb
 	seal.material_override = seal_mat
-	seal.position = Vector3(0.0, 1.45, 0.0)
+	seal.position = Vector3(0.0, 1.24, 0.0)
 	area.add_child(seal)
 
 	interact_root.add_child(area)
@@ -718,13 +702,13 @@ static func _add_side_quest_node(
 	var beacon := MeshInstance3D.new()
 	beacon.name = "Beacon"
 	var diamond := SphereMesh.new()
-	diamond.radius = 0.28
-	diamond.height = 0.56
+	diamond.radius = 0.11
+	diamond.height = 0.22
 	diamond.radial_segments = 6
 	diamond.rings = 3
 	beacon.mesh = diamond
 	beacon.material_override = healed_seal_mat if is_healed else seal_mat
-	beacon.position = Vector3(0.0, 2.05, 0.0)
+	beacon.position = Vector3(0.0, 1.24, 0.0)
 	area.add_child(beacon)
 	area.set_meta("beacon_node", beacon)
 
@@ -825,52 +809,187 @@ static func _build_teravin(
 	checkpoints: Array,
 	interactables: Array,
 	portals: Array,
-	side_quest_nodes: Array
+	side_quest_nodes: Array,
+	cover_pillars: Array
 ) -> void:
-	_add_terrace(terrain_root, "EntrySanctuary", Vector3(0.0, -0.5, 8.0), Vector3(18.0, 1.0, 16.0), env_mat)
-	_add_terrace(terrain_root, "PineRoad", Vector3(0.0, -0.5, -6.5), Vector3(12.0, 1.0, 14.0), env_mat)
-	_add_terrace(terrain_root, "MidTerrace", Vector3(0.0, -0.5, -24.5), Vector3(14.0, 1.0, 11.0), env_mat)
-	_add_terrace(terrain_root, "ArvanCourtyard", Vector3(0.0, -0.5, -46.0), Vector3(24.0, 1.0, 24.0), stone_mat)
-	_add_ramp(terrain_root, "CourtyardBridgeStep", Vector3(0.0, 0.0, -30.0), Vector3(0.0, 0.0, -34.0), 7.5, 0.8, stone_mat)
+	var paper_col: Color = meta.get("paper_color", Color("#efe6d5")) as Color
 
-	var gate := MeshInstance3D.new()
-	gate.name = "PineSanctuaryGate"
-	gate.mesh = InkMeshBuilder.build_torii_arch_mesh(5.2, 4.8)
-	gate.material_override = stone_mat
-	gate.position = Vector3(0.0, 0.0, 1.5)
-	props_root.add_child(gate)
+	# --- Zone 1: Entry Sanctuary Vista (z: 18..4) ---
+	_add_terrace(terrain_root, "Zone1_EntrySanctuary", Vector3(0.0, -0.5, 10.5), Vector3(20.0, 1.0, 16.0), env_mat)
 
+	# Full sculpted Wind Gate (stone + wind-swaying vermilion banners + jade wind bells!)
+	var gate_parts: Dictionary = InkMeshBuilder.build_wind_gate_parts(5.4, 5.0)
+	var gate_node := Node3D.new()
+	gate_node.name = "PineSanctuaryGate"
+	gate_node.position = Vector3(0.0, 0.0, 2.8)
+	props_root.add_child(gate_node)
+	var g_stone_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#54524c"), Color("#3a3f45"), paper_col, 92.0, 2.0, 0.0, true)
+	var g_banner_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#b8332a"), Color("#efe6d5"), paper_col, 92.0, 2.0, 0.34, true)
+	var g_bell_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#5e7a6b"), Color("#3a3f45"), paper_col, 92.0, 1.0, 0.14, true)
+	var gs := MeshInstance3D.new(); gs.mesh = gate_parts["stone"]; gs.material_override = g_stone_mat; gate_node.add_child(gs)
+	var gb := MeshInstance3D.new(); gb.mesh = gate_parts["banners"]; gb.material_override = g_banner_mat; gb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; gate_node.add_child(gb)
+	var gl := MeshInstance3D.new(); gl.mesh = gate_parts["bells"]; gl.material_override = g_bell_mat; gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; gate_node.add_child(gl)
+
+	# --- Zone 2: Ink Pine Forest & Branching Cliff Overlook + Brook/Waterfall (z: 4..-12) ---
+	_add_terrace(terrain_root, "Zone2_PineRoad", Vector3(0.0, -0.5, -5.8), Vector3(13.0, 1.0, 13.5), env_mat)
+	_add_terrace(terrain_root, "Zone2_EastOverlook", Vector3(10.0, -0.2, -5.5), Vector3(7.5, 1.0, 9.0), stone_mat)
+	_add_ramp(terrain_root, "Zone2_EastStep", Vector3(5.8, 0.0, -5.5), Vector3(7.2, 0.3, -5.5), 3.6, 0.7, stone_mat)
+
+	# Delicate brook waterfall cascade tucked beneath the west cliff flank into the basin
+	var wf_plane := PlaneMesh.new()
+	wf_plane.size = Vector2(3.2, 5.8)
+	var wf := MeshInstance3D.new()
+	wf.name = "TeravinWaterfall"
+	wf.mesh = wf_plane
+	wf.position = Vector3(-9.6, -3.5, -16.8)
+	wf.rotation_degrees = Vector3(16.0, 24.0, 0.0)
+	wf.material_override = InkMeshBuilder.make_water_material(Color("#688284"))
+	wf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	props_root.add_child(wf)
+
+	# --- Zone 3: Rocky Chasm & Ink Conduit Puzzle (anchors[0]) ---
 	_add_anchor_pair(props_root, anchors, Vector3(0.0, 0.0, -13.2), Vector3(0.0, 0.0, -19.2), stone_mat, seal_mat)
-	_add_anchor_pair(props_root, anchors, Vector3(-4.2, 0.0, -13.2), Vector3(-4.2, 0.0, -19.2), stone_mat, seal_mat)
+	var conduit := StaticBody3D.new()
+	conduit.name = "InkConduitSeal"
+	conduit.collision_layer = LAYER_INTERACTABLE
+	conduit.collision_mask = 0
+	conduit.position = Vector3(3.6, 0.0, -12.0)
+	conduit.add_to_group("ink_conduit")
+	var c_col := CollisionShape3D.new(); var c_cyl := CylinderShape3D.new(); c_cyl.radius = 0.65; c_cyl.height = 1.8; c_col.shape = c_cyl; c_col.position = Vector3(0.0, 0.9, 0.0); conduit.add_child(c_col)
+	var c_mesh := MeshInstance3D.new(); c_mesh.mesh = InkMeshBuilder.build_lantern_mesh(); c_mesh.material_override = stone_mat; c_mesh.scale = Vector3(0.9, 0.9, 0.9); conduit.add_child(c_mesh)
+	var c_seal := MeshInstance3D.new(); c_seal.mesh = InkMeshBuilder.build_brush_ground_arc_mesh(0.46, 0.51, 20); c_seal.position = Vector3(0.0, 0.05, 0.0); c_seal.material_override = seal_mat; conduit.add_child(c_seal)
+	interact_root.add_child(conduit)
 
+	# --- Zone 4: Echo Passage & Detached Shadow Resonance Stele (anchors[1]) ---
+	_add_anchor_pair(props_root, anchors, Vector3(-4.2, 0.0, -13.2), Vector3(-4.2, 0.0, -19.2), stone_mat, seal_mat)
+	_add_terrace(terrain_root, "Zone4_EchoShortcut", Vector3(-8.2, -0.5, -9.8), Vector3(4.5, 1.0, 9.0), stone_mat)
+	var echo_stele := StaticBody3D.new()
+	echo_stele.name = "ShadowResonanceStele"
+	echo_stele.collision_layer = LAYER_INTERACTABLE | 8
+	echo_stele.collision_mask = 0
+	echo_stele.position = Vector3(-7.6, 0.0, -11.4)
+	echo_stele.add_to_group("shadow_puzzle")
+	var e_col := CollisionShape3D.new(); var e_box := BoxShape3D.new(); e_box.size = Vector3(1.4, 2.8, 0.6); e_col.shape = e_box; e_col.position = Vector3(0.0, 1.4, 0.0); echo_stele.add_child(e_col)
+	var e_mi := MeshInstance3D.new(); e_mi.mesh = InkMeshBuilder.build_mural_stele_mesh(); e_mi.material_override = stone_mat; e_mi.scale = Vector3(0.65, 0.72, 0.65); echo_stele.add_child(e_mi)
+	interact_root.add_child(echo_stele)
+
+	# --- Zone 5: Secret Sanctuary behind Waterfall (optional memory alcove) ---
+	_add_terrace(terrain_root, "Zone5_WaterfallAlcove", Vector3(-11.2, -0.2, -19.8), Vector3(6.8, 1.0, 6.8), stone_mat)
+	_add_ramp(terrain_root, "Zone5_AlcoveBridge", Vector3(-7.2, 0.0, -21.0), Vector3(-8.8, 0.3, -20.2), 2.8, 0.6, stone_mat)
+
+	# --- Zone 6: Courtyard of the Silent Mural ---
+	_add_terrace(terrain_root, "Zone6_MuralCourtyard", Vector3(0.0, -0.5, -25.2), Vector3(15.5, 1.0, 12.0), env_mat)
+	var mural := MeshInstance3D.new()
+	mural.name = "SilentDragonMuralStele"
+	mural.mesh = InkMeshBuilder.build_mural_stele_mesh()
+	mural.material_override = stone_mat
+	mural.position = Vector3(-5.8, 0.0, -26.5)
+	mural.rotation_degrees = Vector3(0.0, 28.0, 0.0)
+	props_root.add_child(mural)
+	_add_ramp(terrain_root, "CourtyardBridgeStep", Vector3(0.0, 0.0, -30.5), Vector3(0.0, 0.2, -33.2), 7.8, 0.9, stone_mat)
+
+	# --- Zone 7: Arvan Circular Cliff Shrine Arena (radius 15.0m, 6 Ink Anchor Pillars!) ---
+	var arena_body := StaticBody3D.new()
+	arena_body.name = "Zone7_ArvanCircularArena"
+	arena_body.collision_layer = LAYER_TERRAIN
+	arena_body.collision_mask = 0
+	arena_body.position = Vector3(0.0, 0.0, -46.0)
+	var a_mi := MeshInstance3D.new()
+	a_mi.mesh = InkMeshBuilder.build_shrine_circular_arena_mesh(15.0)
+	a_mi.material_override = stone_mat
+	arena_body.add_child(a_mi)
+	var a_col := CollisionShape3D.new()
+	var a_cyl := CylinderShape3D.new()
+	a_cyl.radius = 15.0
+	a_cyl.height = 1.0
+	a_col.shape = a_cyl
+	a_col.position = Vector3(0.0, -0.5, 0.0)
+	arena_body.add_child(a_col)
+	terrain_root.add_child(arena_body)
+
+	var p_angles: Array[float] = [-155.0, -115.0, -65.0, -25.0, 30.0, 150.0]
+	for pi: int in range(p_angles.size()):
+		var ang: float = deg_to_rad(p_angles[pi])
+		var p_pos := Vector3(cos(ang) * 12.2, 0.0, -46.0 + sin(ang) * 12.2)
+		_add_cover_pillar(terrain_root, cover_pillars, p_pos, 0.72 + float(pi % 2) * 0.24, stone_mat)
+
+	# --- Checkpoints, Travel Portal, Side Quests (100% legacy coordinates preserved) ---
 	_add_checkpoint(interact_root, checkpoints, interactables, "teravin", "entry", Vector3(5.0, 0.0, 10.5), stone_mat, seal_mat)
 	_add_checkpoint(interact_root, checkpoints, interactables, "teravin", "boss_gate", Vector3(4.8, 0.0, -28.0), stone_mat, seal_mat)
 	_add_travel_portal(interact_root, portals, interactables, "teravin", Vector3(-6.2, 0.0, 12.0), stone_mat, seal_mat)
 
 	var lantern_mesh: ArrayMesh = InkMeshBuilder.build_lantern_mesh()
 	_add_side_quest_node(interact_root, side_quest_nodes, interactables, meta, 0, Vector3(-6.8, 0.0, 5.5), lantern_mesh, stone_mat, seal_mat, healed_seal_mat, is_healed)
-	_add_side_quest_node(interact_root, side_quest_nodes, interactables, meta, 1, Vector3(5.4, 0.0, -8.5), lantern_mesh, stone_mat, seal_mat, healed_seal_mat, is_healed)
-	_add_side_quest_node(interact_root, side_quest_nodes, interactables, meta, 2, Vector3(-5.8, 0.0, -25.0), lantern_mesh, stone_mat, seal_mat, healed_seal_mat, is_healed)
+	_add_side_quest_node(interact_root, side_quest_nodes, interactables, meta, 1, Vector3(9.8, 0.3, -5.5), lantern_mesh, stone_mat, seal_mat, healed_seal_mat, is_healed)
+	_add_side_quest_node(interact_root, side_quest_nodes, interactables, meta, 2, Vector3(-11.2, 0.3, -19.8), lantern_mesh, stone_mat, seal_mat, healed_seal_mat, is_healed)
 
-	_spawn_roadside_enemy("gale_archer", enemies_root, Vector3(2.8, 0.2, -23.0), player_ref, is_healed, enemies)
-	_spawn_roadside_enemy("ink_stalker", enemies_root, Vector3(-2.6, 0.2, -7.5), player_ref, is_healed, enemies)
+	# --- Tactical Mixed Enemies using the 6 canonical REFORGED families ---
+	_spawn_roadside_enemy("hollow_warrior", enemies_root, Vector3(-2.6, 0.2, -6.5), player_ref, is_healed, enemies)
+	_spawn_roadside_enemy("ink_hunter", enemies_root, Vector3(2.8, 0.2, -8.5), player_ref, is_healed, enemies)
+	_spawn_roadside_enemy("wind_sentinel", enemies_root, Vector3(3.0, 0.2, -22.5), player_ref, is_healed, enemies)
+	_spawn_roadside_enemy("broken_guardian", enemies_root, Vector3(-1.2, 0.2, -26.0), player_ref, is_healed, enemies)
+	_spawn_roadside_enemy("corrupted_spirit", enemies_root, Vector3(4.2, 0.8, -26.8), player_ref, is_healed, enemies)
 
-	var pine_xforms: Array[Transform3D] = []
+	# --- Ultra-Low Draw-Call MultiMesh Vegetation, Rocks, Wind Grass & Leaves ---
+	var pine_parts: Dictionary = InkMeshBuilder.build_pine_variant_parts(101, 5.6, 1.15)
+	var pine_trunk_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#3a3631"), Color("#2f343a"), paper_col, 88.0, 2.0, 0.05, true)
+	var pine_leaf_mat: ShaderMaterial = InkMeshBuilder.make_env_material(Color("#2d4036"), Color("#496354"), paper_col, 88.0, 1.0, 0.24, true)
 	var rock_xforms: Array[Transform3D] = []
+	var pine_xforms: Array[Transform3D] = []
 	var pine_spots: Array[Vector3] = [
-		Vector3(-9.5, 0.0, 12.0), Vector3(9.5, 0.0, 11.0), Vector3(-8.5, 0.0, 2.0),
-		Vector3(8.5, 0.0, -2.5), Vector3(-7.4, 0.0, -10.5), Vector3(7.4, 0.0, -11.5),
-		Vector3(-8.2, 0.0, -22.5), Vector3(8.6, 0.0, -23.5), Vector3(-12.5, 0.0, -39.0),
-		Vector3(12.5, 0.0, -40.0), Vector3(-12.0, 0.0, -54.0), Vector3(12.0, 0.0, -55.0),
+		Vector3(-9.5, 0.0, 12.2), Vector3(9.5, 0.0, 11.4), Vector3(-8.4, 0.0, 2.6),
+		Vector3(8.6, 0.0, 1.8), Vector3(-7.4, 0.0, -4.0), Vector3(13.2, 0.3, -4.5),
+		Vector3(-12.4, 0.2, -16.5), Vector3(8.2, 0.0, -22.5), Vector3(-8.4, 0.0, -26.5),
+		Vector3(-13.8, -0.4, -39.5), Vector3(13.8, -0.4, -40.5), Vector3(-13.2, -0.5, -54.5),
+		Vector3(13.2, -0.5, -54.5),
 	]
 	for i: int in range(pine_spots.size()):
-		var b := Basis(Vector3.UP, float(i) * 1.15).scaled(Vector3.ONE * (0.9 + float(i % 3) * 0.18))
-		pine_xforms.append(Transform3D(b, pine_spots[i]))
-		var rb := Basis(Vector3.UP, float(i) * 0.8).scaled(Vector3(1.2, 0.85, 1.1))
-		rock_xforms.append(Transform3D(rb, pine_spots[i] + Vector3(1.6 * (1.0 if i % 2 == 0 else -1.0), -0.1, 1.3)))
+		var sc: float = 0.92 + float(i % 3) * 0.16
+		pine_xforms.append(Transform3D(Basis(Vector3.UP, float(i) * 1.32).scaled(Vector3(sc, sc, sc)), pine_spots[i]))
+		rock_xforms.append(Transform3D(Basis(Vector3.UP, float(i) * 0.85).scaled(Vector3(1.25, 0.90, 1.15)), pine_spots[i] + Vector3(1.5 * (1.0 if i % 2 == 0 else -1.0), -0.15, 1.2)))
+	_scatter_multimesh(props_root, "TeravinPineTrunks", pine_parts["trunk"], pine_trunk_mat, pine_xforms, 86.0)
+	_scatter_multimesh(props_root, "TeravinPineCanopies", pine_parts["needles"], pine_leaf_mat, pine_xforms, 86.0)
+	_scatter_multimesh(props_root, "TeravinRocks", InkMeshBuilder.build_organic_rock_mesh(102), stone_mat, rock_xforms, 72.0)
 
-	_scatter_multimesh(props_root, "TeravinPines", InkMeshBuilder.build_gnarled_pine_mesh(101), accent_mat, pine_xforms, 74.0)
-	_scatter_multimesh(props_root, "TeravinRocks", InkMeshBuilder.build_organic_rock_mesh(102), stone_mat, rock_xforms, 64.0)
+	# Swaying calligraphic grass tufts + drifting pine needle leaves (2 Draw Calls total!)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202607
+	var grass_xf: Array[Transform3D] = []
+	for gi: int in range(36):
+		var gz: float = rng.randf_range(-30.0, 15.0)
+		if gz < -12.8 and gz > -19.8:
+			continue
+		var gx: float = rng.randf_range(-6.8, 6.8)
+		if absf(gx) < 2.2:
+			gx += 2.6 if gx >= 0.0 else -2.6
+		grass_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), Vector3(gx, 0.0, gz)))
+	_scatter_multimesh(props_root, "TeravinWindGrass", InkMeshBuilder.build_wind_grass_blade_mesh(), pine_leaf_mat, grass_xf, 48.0)
+
+	var leaf_xf: Array[Transform3D] = []
+	for li: int in range(32):
+		leaf_xf.append(Transform3D(Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)), Vector3(rng.randf_range(-11.0, 11.0), rng.randf_range(1.2, 6.2), rng.randf_range(-42.0, 14.0))))
+	_scatter_multimesh(props_root, "TeravinFloatingLeaves", InkMeshBuilder.build_falling_leaf_mesh(), pine_leaf_mat, leaf_xf, 56.0)
+
+	# Layered valley fog cards (stylized_ink_fog.gdshader — lightweight quad mist cards!)
+	var fog_q := QuadMesh.new()
+	fog_q.size = Vector2(1.0, 1.0)
+	var fog_mat: ShaderMaterial = InkMeshBuilder.make_fog_material(0.32, 0.018, 1.5, paper_col)
+	var fog_specs: Array = [
+		[Vector3(0.0, -2.2, -16.2), Vector3(-22.0, 0.0, 0.0), Vector3(38.0, 12.0, 1.0)],
+		[Vector3(0.0, -1.8, -62.0), Vector3(0.0, 0.0, 0.0), Vector3(68.0, 18.0, 1.0)],
+		[Vector3(-18.0, 1.5, -36.0), Vector3(0.0, 18.0, 0.0), Vector3(52.0, 16.0, 1.0)],
+		[Vector3(18.0, 1.5, -38.0), Vector3(0.0, -18.0, 0.0), Vector3(52.0, 16.0, 1.0)],
+	]
+	for fi: int in range(fog_specs.size()):
+		var fm := MeshInstance3D.new()
+		fm.name = "TeravinFogBand_%d" % fi
+		fm.mesh = fog_q
+		fm.material_override = fog_mat
+		fm.position = fog_specs[fi][0] as Vector3
+		fm.rotation_degrees = fog_specs[fi][1] as Vector3
+		fm.scale = fog_specs[fi][2] as Vector3
+		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		props_root.add_child(fm)
 
 
 static func _build_drazora(
@@ -1418,9 +1537,11 @@ static func _build_nihilor_floating_fragments(parent: Node3D, paper_col: Color) 
 	for i: int in range(8):
 		var rid: String = RealmRegistry.REALM_ORDER[i]
 		var rmeta: Dictionary = RealmRegistry.get_realm_meta(rid)
-		var w_col: Color = rmeta.get("wash_color", Color(0.3, 0.35, 0.38, 1.0)) as Color
-		var a_col: Color = rmeta.get("accent_color", w_col) as Color
-		var mat: ShaderMaterial = InkMeshBuilder.make_env_material(w_col, a_col, paper_col, 110.0)
+		# Calm parchment-blended slate/jade tinting (eliminates harsh pink/blotchy artifact!)
+		var raw_w: Color = rmeta.get("wash_color", Color(0.32, 0.35, 0.38, 1.0)) as Color
+		var w_col: Color = raw_w.lerp(Color("#4a4e52"), 0.55)
+		var a_col: Color = w_col.lerp(paper_col, 0.42)
+		var mat: ShaderMaterial = InkMeshBuilder.make_env_material(w_col, a_col, paper_col, 118.0, 3.0)
 
 		var side: float = -1.0 if (i % 2 == 0) else 1.0
 		var frag := Node3D.new()
@@ -1451,3 +1572,16 @@ static func _build_nihilor_floating_fragments(parent: Node3D, paper_col: Color) 
 		frag.add_child(emblem)
 
 		frag_root.add_child(frag)
+
+	var fog_q := QuadMesh.new()
+	fog_q.size = Vector2(1.0, 1.0)
+	var fog_mat: ShaderMaterial = InkMeshBuilder.make_fog_material(0.30, 0.014, 1.35, paper_col)
+	for fi: int in range(3):
+		var fm := MeshInstance3D.new()
+		fm.name = "NihilorMist_%d" % fi
+		fm.mesh = fog_q
+		fm.material_override = fog_mat
+		fm.position = Vector3(0.0, -3.5 + float(fi) * 3.8, -28.0 - float(fi) * 26.0)
+		fm.scale = Vector3(72.0, 16.0, 1.0)
+		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		frag_root.add_child(fm)

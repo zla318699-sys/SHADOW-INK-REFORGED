@@ -1,0 +1,244 @@
+{
+  "measured_on": "2026-12-31",
+  "warning_ar": "قياسات بيئة سحابية بعرض برمجي (llvmpipe/lavapipe) — ليست دليلًا على أداء جهاز Windows بذاكرة ~7GB أو أي جهاز Android حقيقي.",
+  "runs": {
+    "opengl3_gl_compatibility": {
+      "quality_preset": "High",
+      "rendering_driver": "opengl3",
+      "rendering_method": "gl_compatibility",
+      "resolution": "1280x720",
+      "shots": [
+        {
+          "avg_fps_30_frames": 7.42,
+          "draw_calls": 230.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 146.736,
+          "node_count": 596.0,
+          "objects": 444.0,
+          "primitives": 62579.0,
+          "shot": "01-main-menu-arabic-rtl.png",
+          "static_mem_mb": 76.23,
+          "video_mem_mb": 27.0
+        },
+        {
+          "avg_fps_30_frames": 7.68,
+          "draw_calls": 320.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 135.034,
+          "node_count": 564.0,
+          "objects": 406.0,
+          "primitives": 82679.0,
+          "shot": "02-teravin-ink-wash-hud.png",
+          "static_mem_mb": 76.72,
+          "video_mem_mb": 33.54
+        },
+        {
+          "avg_fps_30_frames": 7.95,
+          "draw_calls": 321.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 134.659,
+          "node_count": 567.0,
+          "objects": 407.0,
+          "primitives": 62206.0,
+          "shot": "03-touch-ink-bridge-barrier.png",
+          "static_mem_mb": 76.78,
+          "video_mem_mb": 33.57
+        },
+        {
+          "avg_fps_30_frames": 8.76,
+          "draw_calls": 205.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 125.999,
+          "node_count": 573.0,
+          "objects": 317.0,
+          "primitives": 33509.0,
+          "shot": "04-arvan-boss-encounter.png",
+          "static_mem_mb": 76.86,
+          "video_mem_mb": 33.63
+        },
+        {
+          "avg_fps_30_frames": 10.76,
+          "draw_calls": 232.0,
+          "engine_fps_monitor": 11.0,
+          "frame_time_ms": 93.462,
+          "node_count": 532.0,
+          "objects": 391.0,
+          "primitives": 37622.0,
+          "shot": "05-nihilor-3d-ink-dragon.png",
+          "static_mem_mb": 76.65,
+          "video_mem_mb": 33.81
+        },
+        {
+          "avg_fps_30_frames": 8.8,
+          "draw_calls": 295.0,
+          "engine_fps_monitor": 9.0,
+          "frame_time_ms": 128.417,
+          "node_count": 564.0,
+          "objects": 381.0,
+          "primitives": 66503.0,
+          "shot": "06-hero-multi-angle-silhouettes.png",
+          "static_mem_mb": 76.82,
+          "video_mem_mb": 33.61
+        },
+        {
+          "avg_fps_30_frames": 8.39,
+          "draw_calls": 296.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 130.559,
+          "node_count": 564.0,
+          "objects": 382.0,
+          "primitives": 55763.0,
+          "shot": "07-living-shadow-states.png",
+          "static_mem_mb": 76.82,
+          "video_mem_mb": 33.61
+        },
+        {
+          "avg_fps_30_frames": 9.36,
+          "draw_calls": 247.0,
+          "engine_fps_monitor": 9.0,
+          "frame_time_ms": 121.567,
+          "node_count": 567.0,
+          "objects": 333.0,
+          "primitives": 51352.0,
+          "shot": "08-teravin-puzzles-and-mural.png",
+          "static_mem_mb": 76.84,
+          "video_mem_mb": 33.61
+        },
+        {
+          "avg_fps_30_frames": 8.59,
+          "draw_calls": 271.0,
+          "engine_fps_monitor": 9.0,
+          "frame_time_ms": 112.987,
+          "node_count": 567.0,
+          "objects": 357.0,
+          "primitives": 60179.0,
+          "shot": "09-combat-parry-game-feel.png",
+          "static_mem_mb": 76.84,
+          "video_mem_mb": 33.61
+        }
+      ],
+      "video_adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+      "video_vendor": "Mesa",
+      "warning_ar": "قياسات بيئة سحابية بعرض برمجي (llvmpipe/lavapipe) — ليست دليلًا على أداء جهاز Windows بذاكرة ~7GB أو أي جهاز Android حقيقي."
+    },
+    "vulkan_mobile": {
+      "quality_preset": "High",
+      "rendering_driver": "vulkan",
+      "rendering_method": "gl_compatibility",
+      "resolution": "1280x720",
+      "shots": [
+        {
+          "avg_fps_30_frames": 6.73,
+          "draw_calls": 159.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 138.813,
+          "node_count": 596.0,
+          "objects": 373.0,
+          "primitives": 62579.0,
+          "shot": "01-main-menu-arabic-rtl.png",
+          "static_mem_mb": 84.51,
+          "video_mem_mb": 94.91
+        },
+        {
+          "avg_fps_30_frames": 6.85,
+          "draw_calls": 226.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 169.208,
+          "node_count": 564.0,
+          "objects": 312.0,
+          "primitives": 82503.0,
+          "shot": "02-teravin-ink-wash-hud.png",
+          "static_mem_mb": 85.14,
+          "video_mem_mb": 97.16
+        },
+        {
+          "avg_fps_30_frames": 7.14,
+          "draw_calls": 215.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 134.418,
+          "node_count": 567.0,
+          "objects": 301.0,
+          "primitives": 61805.0,
+          "shot": "03-touch-ink-bridge-barrier.png",
+          "static_mem_mb": 85.22,
+          "video_mem_mb": 97.22
+        },
+        {
+          "avg_fps_30_frames": 8.9,
+          "draw_calls": 143.0,
+          "engine_fps_monitor": 9.0,
+          "frame_time_ms": 110.559,
+          "node_count": 570.0,
+          "objects": 255.0,
+          "primitives": 33541.0,
+          "shot": "04-arvan-boss-encounter.png",
+          "static_mem_mb": 85.31,
+          "video_mem_mb": 97.24
+        },
+        {
+          "avg_fps_30_frames": 9.04,
+          "draw_calls": 165.0,
+          "engine_fps_monitor": 8.0,
+          "frame_time_ms": 148.739,
+          "node_count": 532.0,
+          "objects": 324.0,
+          "primitives": 37678.0,
+          "shot": "05-nihilor-3d-ink-dragon.png",
+          "static_mem_mb": 85.23,
+          "video_mem_mb": 97.46
+        },
+        {
+          "avg_fps_30_frames": 6.74,
+          "draw_calls": 191.0,
+          "engine_fps_monitor": 6.0,
+          "frame_time_ms": 151.094,
+          "node_count": 564.0,
+          "objects": 277.0,
+          "primitives": 66503.0,
+          "shot": "06-hero-multi-angle-silhouettes.png",
+          "static_mem_mb": 85.28,
+          "video_mem_mb": 97.22
+        },
+        {
+          "avg_fps_30_frames": 7.06,
+          "draw_calls": 193.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 149.011,
+          "node_count": 564.0,
+          "objects": 279.0,
+          "primitives": 55763.0,
+          "shot": "07-living-shadow-states.png",
+          "static_mem_mb": 85.28,
+          "video_mem_mb": 97.22
+        },
+        {
+          "avg_fps_30_frames": 7.66,
+          "draw_calls": 166.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 126.327,
+          "node_count": 567.0,
+          "objects": 252.0,
+          "primitives": 51796.0,
+          "shot": "08-teravin-puzzles-and-mural.png",
+          "static_mem_mb": 85.3,
+          "video_mem_mb": 97.24
+        },
+        {
+          "avg_fps_30_frames": 7.14,
+          "draw_calls": 177.0,
+          "engine_fps_monitor": 7.0,
+          "frame_time_ms": 133.768,
+          "node_count": 570.0,
+          "objects": 263.0,
+          "primitives": 59987.0,
+          "shot": "09-combat-parry-game-feel.png",
+          "static_mem_mb": 85.32,
+          "video_mem_mb": 97.24
+        }
+      ],
+      "video_adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+      "video_vendor": "Unknown",
+      "warning_ar": "قياسات بيئة سحابية بعرض برمجي (llvmpipe/lavapipe) — ليست دليلًا على أداء جهاز Windows بذاكرة ~7GB أو أي جهاز Android حقيقي."
+    }
+  }
+}

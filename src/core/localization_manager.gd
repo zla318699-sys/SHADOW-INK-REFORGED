@@ -429,9 +429,10 @@ func apply_rtl(ctrl: Control) -> void:
 
 
 func _apply_rtl_recursive(ctrl: Control, layout_dir: Control.LayoutDirection, text_dir: Control.TextDirection) -> void:
-	ctrl.layout_direction = layout_dir
+	var force_ltr: bool = bool(ctrl.get_meta("force_ltr", false))
+	ctrl.layout_direction = Control.LAYOUT_DIRECTION_LTR if force_ltr else layout_dir
 	if "text_direction" in ctrl:
-		ctrl.set("text_direction", text_dir)
+		ctrl.set("text_direction", Control.TEXT_DIRECTION_LTR if force_ltr else text_dir)
 	if arabic_font != null:
 		ctrl.add_theme_font_override(&"font", arabic_font)
 		if ctrl is RichTextLabel:

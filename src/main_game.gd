@@ -34,6 +34,8 @@ var _current_realm_data: Dictionary = {}
 var _lock_target: Node3D = null
 var _final_bridge_spawned: bool = false
 var _menu_showcase_loaded: bool = false
+var _menu_dragon: DragonRig = null
+var _menu_orbit_time: float = 0.0
 
 
 func _ready() -> void:
@@ -245,11 +247,18 @@ func _wire_signals() -> void:
 			eb.connect("game_victory_reached", Callable(self, "_on_game_victory_reached"))
 
 
+func _clear_menu_diorama() -> void:
+	if _menu_dragon != null and is_instance_valid(_menu_dragon):
+		_menu_dragon.cleanup()
+		_menu_dragon.queue_free()
+	_menu_dragon = null
+	if camera_rig != null:
+		camera_rig.clear_menu_diorama_view()
+
+
 func _show_main_menu_state() -> void:
 	_in_gameplay = false
 	set_paused(false)
-	warrior.visible = false
-	warrior.set_controls_enabled(false)
 	gameplay_hud.visible = false
 	gameplay_hud.hide_death_overlay()
 	mobile_touch_hud.visible = false
@@ -257,6 +266,34 @@ func _show_main_menu_state() -> void:
 	pause_settings_ui.close_all()
 	world_map_overlay.visible = false
 	main_menu_ui.show_menu()
+
+	# Load live 3D Teravin sanctuary diorama behind transparent left 62% of Main Menu!
+	var data: Dictionary = world_streamer.load_realm("teravin", warrior, touch_ink_caster)
+	_current_realm_data = data
+	warrior.visible = true
+	warrior.restore()
+	warrior.set_controls_enabled(false)
+	warrior.global_position = Vector3(-2.6, 0.0, 9.8)
+	warrior.aim(Vector3(0.28, 0.0, -0.96).normalized())
+	if warrior.has_method("set_showcase_pose"):
+		warrior.call("set_showcase_pose", "menu_heroic")
+
+	if dialogue_overlay != null:
+		dialogue_overlay.skip_dialogue()
+
+	_clear_menu_diorama()
+	_menu_dragon = DragonRig.new()
+	_menu_dragon.name = "MenuShowcaseDragon"
+	_menu_dragon.scale = Vector3(0.44, 0.44, 0.44)
+	add_child(_menu_dragon)
+	_menu_dragon.global_position = Vector3(-5.8, 4.4, -7.5)
+	_menu_orbit_time = 0.0
+	for _i: int in range(6):
+		_menu_dragon.set_behavior_pose("circle_sky", 0.04, Vector3(-6.4, -3.2, -9.0))
+
+	# Shift camera right so Hero, Shadow, Pine Wind Gate, Mountains & Dragon sit strictly in left 62%.
+	camera_rig.set_menu_diorama_view(Vector3(2.2, 3.0, 17.6), Vector3(-0.8, 2.8, -4.5), 48.0)
+
 	if not _menu_showcase_loaded:
 		_menu_showcase_loaded = true
 		var audio: Node = get_node_or_null("/root/ProceduralAudio")
@@ -292,6 +329,9 @@ func continue_journey() -> void:
 
 func travel_to_realm(realm_id: String, use_checkpoint: bool = false) -> Dictionary:
 	set_paused(false)
+	_clear_menu_diorama()
+	if warrior.has_method("set_showcase_pose"):
+		warrior.call("set_showcase_pose", "")
 	main_menu_ui.hide_menu()
 	pause_settings_ui.close_all()
 	world_map_overlay.visible = false
@@ -701,8 +741,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
-	if not _in_gameplay or get_tree().paused:
+func _process(delta: float) -> void:
+	if not _in_gameplay:
+		if _menu_dragon != null and is_instance_valid(_menu_dragon):
+			_menu_orbit_time += delta
+			_menu_dragon.set_behavior_pose("circle_sky", minf(delta, 0.05), Vector3(-6.4, -3.2, -9.0))
+		return
+	if get_tree().paused:
 		return
 
 	warrior.camera_yaw = camera_rig.get_yaw()

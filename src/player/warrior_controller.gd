@@ -1,11 +1,15 @@
 class_name WarriorController
 extends CharacterBody3D
 
-## Primary playable warrior controller for SHADOW INK.
-## Handles weighted movement, slopes, ice traction (Blovin), jump/landing,
-## i-frame dodge + Shadow Step, Guard + timed 0.22s Parry + Counterattack,
-## 3-hit Light Combo with input buffering, Heavy armor-breaking Cleave,
-## Shadow Lunge integration, Knockback/Stagger, Death & Respawn, and Interact.
+## Primary playable warrior controller for SHADOW INK — REFORGED.
+## Preserves all existing public APIs/signals/timings while adding:
+##   - Safe visual Hit-Stop (never stalls physics timers or QA suites)
+##   - Perfect Parry -> Counterattack + poise shock & parry snap clip
+##   - Perfect Dodge reward (ink/stamina surge + counter window)
+##   - Attack Commitment & late-recovery Dodge/Parry cancel windows
+##   - Contextual Finisher on staggered/low-HP enemies
+##   - Shadow Fusion surge (buffed ink slashes -> exhausted shadow cooldown)
+##   - Nuanced 21-state animator dispatch & Main Menu showcase pose hook
 
 signal slash_hit_window(attack_kind: String, damage: float, reach: float, facing: Vector3)
 signal died()
@@ -29,10 +33,12 @@ const JUMP_VELOCITY := 7.6
 const DODGE_DURATION := 0.34
 const SHADOW_STEP_DURATION := 0.38
 const DODGE_IFRAME_DURATION := 0.28
+const PERFECT_DODGE_WINDOW := 0.18
 const PARRY_WINDOW_DURATION := 0.22
 const PARRY_COUNTER_WINDOW := 1.35
 const INPUT_BUFFER_DURATION := 0.26
 const COMBO_RESET_WINDOW := 0.45
+const FUSION_DURATION := 6.5
 const FALL_DEATH_Y := -14.0
 
 var health: float = MAX_HEALTH
@@ -73,14 +79,24 @@ var _combo_index: int = 0
 var _combo_reset_timer: float = 0.0
 
 var _iframe_timer: float = 0.0
+var _dodge_elapsed: float = 0.0
+var _perfect_dodge_triggered: bool = false
 var _parry_window_timer: float = 0.0
 var _parry_counter_timer: float = 0.0
 var _parry_flash_timer: float = 0.0
+var _parry_pose_timer: float = 0.0
+var _fusion_timer: float = 0.0
+var _fusion_active: bool = false
 var _shadow_cooldown: float = 0.0
 var _coyote_timer: float = 0.0
 var _air_time: float = 0.0
 var _was_on_floor: bool = true
+var _was_moving: bool = false
+var _locomotion_burst_state: String = ""
+var _locomotion_burst_timer: float = 0.0
+var _prev_move_dir: Vector3 = Vector3.FORWARD
 var _footstep_timer: float = 0.0
+var _showcase_pose: String = ""
 
 var _buffered_action: String = ""
 var _buffer_timer: float = 0.0
@@ -182,43 +198,35 @@ func _build_visual_rig() -> void:
 
 
 func _build_guard_and_parry_vfx() -> void:
-	# Calligraphic ink guard arc (curved torus segment silhouette, not a bare cube).
+	# Curved calligraphic brush-stroke guard arc (replaces primitive CylinderMesh!).
 	_guard_visual = MeshInstance3D.new()
 	_guard_visual.name = "InkGuardArc"
-	var guard_mesh := CylinderMesh.new()
-	guard_mesh.top_radius = 0.42
-	guard_mesh.bottom_radius = 0.34
-	guard_mesh.height = 1.18
-	guard_mesh.radial_segments = 14
-	guard_mesh.rings = 2
-	_guard_visual.mesh = guard_mesh
+	_guard_visual.mesh = WarriorVisualRig.build_guard_arc_mesh()
 	var guard_mat := StandardMaterial3D.new()
-	guard_mat.albedo_color = Color(0.05, 0.07, 0.09, 0.68)
+	guard_mat.albedo_color = Color(0.051, 0.051, 0.059, 0.72)
+	guard_mat.roughness = 0.95
 	guard_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	guard_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	guard_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_guard_visual.material_override = guard_mat
-	_guard_visual.position = Vector3(0.0, 1.02, -0.58)
-	_guard_visual.scale = Vector3(1.1, 1.0, 0.16)
+	_guard_visual.position = Vector3(0.0, 1.04, -0.62)
 	_guard_visual.visible = false
 	add_child(_guard_visual)
 
+	# Crisp restrained paper-vermilion calligraphic glint on Perfect Parry (no bulky neon torus!).
 	_parry_flash_ring = MeshInstance3D.new()
-	_parry_flash_ring.name = "ParrySealRing"
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.48
-	torus.outer_radius = 0.62
-	torus.rings = 18
-	torus.ring_segments = 8
-	_parry_flash_ring.mesh = torus
+	_parry_flash_ring.name = "ParrySealGlint"
+	_parry_flash_ring.mesh = WarriorVisualRig.build_organic_trap_mesh(0.62)
 	var parry_mat := StandardMaterial3D.new()
-	parry_mat.albedo_color = Color(0.72, 0.24, 0.16, 0.90)
+	parry_mat.albedo_color = Color(0.722, 0.200, 0.165, 0.88)
 	parry_mat.emission_enabled = true
-	parry_mat.emission = Color(0.86, 0.32, 0.18, 1.0)
-	parry_mat.emission_energy_multiplier = 1.6
+	parry_mat.emission = Color(0.722, 0.200, 0.165, 1.0)
+	parry_mat.emission_energy_multiplier = 0.95
 	parry_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	parry_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	parry_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_parry_flash_ring.material_override = parry_mat
-	_parry_flash_ring.position = Vector3(0.0, 1.10, -0.60)
+	_parry_flash_ring.position = Vector3(0.0, 1.12, -0.58)
 	_parry_flash_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	_parry_flash_ring.visible = false
 	add_child(_parry_flash_ring)
@@ -246,6 +254,16 @@ func get_combo_index() -> int:
 
 func is_alive() -> bool:
 	return health > 0.0 and state != "dead"
+
+
+func is_fusion_active() -> bool:
+	return _fusion_active
+
+
+func set_showcase_pose(pose_name: String = "menu_heroic") -> void:
+	_showcase_pose = pose_name
+	if _animator != null and pose_name != "":
+		_animator.play_state(pose_name, 0, 0.0, 0.05)
 
 
 func set_controls_enabled(enabled: bool) -> void:
@@ -312,10 +330,10 @@ func _orient_toward_lock_or_input() -> void:
 func request_light_attack() -> void:
 	if not is_alive():
 		return
-	if parry_counter_ready and state not in ["hurt", "dead"]:
+	if parry_counter_ready and state not in ["hurt", "dead", "finisher"]:
 		_start_parry_counter()
 		return
-	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "shadow_lunge", "hurt"]:
+	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "shadow_lunge", "hurt", "finisher", "shadow_fusion"]:
 		_queue_buffer("light_attack")
 		return
 	_start_light_attack()
@@ -324,22 +342,30 @@ func request_light_attack() -> void:
 func request_heavy_attack() -> void:
 	if not is_alive():
 		return
-	if parry_counter_ready and state not in ["hurt", "dead"]:
+	if parry_counter_ready and state not in ["hurt", "dead", "finisher"]:
 		_start_parry_counter()
 		return
-	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "shadow_lunge", "hurt"]:
+	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "shadow_lunge", "hurt", "finisher", "shadow_fusion"]:
 		_queue_buffer("heavy_attack")
 		return
+	if _try_contextual_finisher():
+		return
 	_start_heavy_attack()
+
+
+func request_finisher() -> bool:
+	if not is_alive() or state in ["hurt", "dead", "finisher"]:
+		return false
+	return _try_contextual_finisher(true)
 
 
 func request_dodge() -> void:
 	if not is_alive():
 		return
-	if state in ["hurt", "dead", "dodge"]:
+	if state in ["hurt", "dead", "dodge", "finisher"]:
 		_queue_buffer("dodge")
 		return
-	# Allow crisp cancel out of attack recovery once hit window fired.
+	# Attack commitment: allow crisp dodge cancel only after hit window fires!
 	if state in ["light_attack", "heavy_attack", "parry_counter"] and not _attack_hit_fired:
 		_queue_buffer("dodge")
 		return
@@ -349,7 +375,7 @@ func request_dodge() -> void:
 func request_jump() -> void:
 	if not is_alive():
 		return
-	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "hurt", "shadow_lunge"]:
+	if state in ["light_attack", "heavy_attack", "parry_counter", "dodge", "hurt", "shadow_lunge", "finisher"]:
 		_queue_buffer("jump")
 		return
 	_try_jump()
@@ -362,7 +388,8 @@ func set_guard_held(held: bool) -> void:
 	var was_held: bool = _guard_held
 	_guard_held = held
 	if held and not was_held:
-		if state in ["idle", "move", "land", "guard"]:
+		var can_cancel_guard: bool = state in ["idle", "move", "land", "guard"] or (state == "light_attack" and _attack_hit_fired)
+		if can_cancel_guard:
 			state = "guard"
 			_parry_window_timer = PARRY_WINDOW_DURATION
 			is_parry_window_active = true
@@ -394,6 +421,32 @@ func request_shadow_ability() -> void:
 	_emit_vitals(true)
 
 
+func trigger_shadow_fusion() -> bool:
+	if not is_alive() or _fusion_active:
+		return false
+	if _shadow == null or not _shadow.can_stabilize_ink():
+		_emit_toast("الظل غير متاح للاندماج", 2.0)
+		return false
+	if ink_energy < 40.0:
+		_emit_toast("طاقة الحبر غير كافية للاندماج", 1.8)
+		return false
+	ink_energy = maxf(0.0, ink_energy - 40.0)
+	_fusion_active = true
+	_fusion_timer = FUSION_DURATION
+	state = "shadow_fusion"
+	_state_timer = 0.45
+	_iframe_timer = maxf(_iframe_timer, 0.35)
+	is_invulnerable = true
+	if _animator != null:
+		_animator.set_fusion_visual(true, 1.0)
+	if _shadow.has_method("set_fusion_mode"):
+		_shadow.call("set_fusion_mode", FUSION_DURATION)
+	_emit_sfx("ink_solidify")
+	_emit_haptic("boss_intro")
+	_emit_vitals(true)
+	return true
+
+
 func request_interact() -> void:
 	if not is_alive():
 		return
@@ -405,8 +458,18 @@ func take_hit(damage: float, knockback_dir: Vector3 = Vector3.ZERO, unblockable:
 	if not is_alive():
 		return false
 
-	# Dodge i-frames completely avoid incoming damage.
+	# Dodge i-frames completely avoid incoming damage (+ Perfect Dodge bonus inside early window!).
 	if _iframe_timer > 0.0 or is_invulnerable:
+		if state == "dodge" and _dodge_elapsed <= PERFECT_DODGE_WINDOW and not _perfect_dodge_triggered:
+			_perfect_dodge_triggered = true
+			parry_counter_ready = true
+			_parry_counter_timer = 0.95
+			ink_energy = minf(max_ink_energy, ink_energy + 18.0)
+			stamina = minf(max_stamina, stamina + 14.0)
+			_parry_flash_timer = 0.22
+			_emit_sfx("brush_draw")
+			_emit_haptic("ink_draw")
+			_emit_vitals(true)
 		return false
 
 	# Guard & timed Parry window check.
@@ -416,10 +479,13 @@ func take_hit(damage: float, knockback_dir: Vector3 = Vector3.ZERO, unblockable:
 			is_parry_window_active = false
 			parry_counter_ready = true
 			_parry_counter_timer = PARRY_COUNTER_WINDOW
-			_parry_flash_timer = 0.32
+			_parry_flash_timer = 0.30
+			_parry_pose_timer = 0.22
 			stamina = minf(max_stamina, stamina + 20.0)
 			var ink_gain: float = 28.0 if _has_ability("barrier_parry") else 18.0
 			ink_energy = minf(max_ink_energy, ink_energy + ink_gain)
+			if _animator != null:
+				_animator.trigger_hit_stop(0.06)
 			_emit_sfx("parry_clang")
 			_emit_haptic("parry")
 			var bus: Node = _get_event_bus()
@@ -440,6 +506,16 @@ func take_hit(damage: float, knockback_dir: Vector3 = Vector3.ZERO, unblockable:
 			_emit_vitals(true)
 			return false
 
+	# Protective Shadow intercepts one lethal hit if available (then enters Exhausted!).
+	if damage >= health and _shadow != null and _shadow.has_method("intercept_lethal_hit"):
+		if bool(_shadow.call("intercept_lethal_hit", global_position)):
+			_iframe_timer = 0.55
+			is_invulnerable = true
+			_emit_toast("الظل تصدّى للضربة القاتلة", 2.0)
+			_emit_sfx("ink_solidify")
+			_emit_haptic("parry")
+			return false
+
 	# Hit connects.
 	health = maxf(0.0, health - maxf(damage, 0.0))
 	_guard_held = false
@@ -458,6 +534,7 @@ func take_hit(damage: float, knockback_dir: Vector3 = Vector3.ZERO, unblockable:
 
 	if _animator != null:
 		_animator.trigger_hit_flash(1.0)
+		_animator.trigger_hit_stop(0.04)
 	_emit_sfx("player_hurt")
 	_emit_haptic("damage")
 	_emit_vitals(true)
@@ -479,6 +556,7 @@ func restore() -> void:
 	ink_energy = max_ink_energy
 	stamina = max_stamina
 	state = "idle"
+	_showcase_pose = ""
 	velocity = Vector3.ZERO
 	_knockback_vel = Vector3.ZERO
 	_virtual_move = Vector2.ZERO
@@ -493,11 +571,18 @@ func restore() -> void:
 	is_parry_window_active = false
 	parry_counter_ready = false
 	_parry_counter_timer = 0.0
+	_parry_pose_timer = 0.0
+	_fusion_active = false
+	_fusion_timer = 0.0
 	_buffered_action = ""
 	_buffer_timer = 0.0
 	_shadow_cooldown = 0.0
 	_air_time = 0.0
+	_locomotion_burst_state = ""
+	_locomotion_burst_timer = 0.0
 	if _animator != null:
+		_animator.set_fusion_visual(false, 0.0)
+		_animator.set_vitals_ratios(1.0, 1.0)
 		_animator.reset_bone_poses()
 	_emit_vitals(true)
 
@@ -523,7 +608,7 @@ func _consume_buffered_action() -> bool:
 		"heavy_attack":
 			if parry_counter_ready:
 				_start_parry_counter()
-			else:
+			elif not _try_contextual_finisher():
 				_start_heavy_attack()
 			return true
 		"dodge":
@@ -531,6 +616,49 @@ func _consume_buffered_action() -> bool:
 		"jump":
 			return _try_jump()
 	return false
+
+
+func _fusion_dmg_mult() -> float:
+	return 1.35 if _fusion_active else 1.0
+
+
+func _try_contextual_finisher(force_check: bool = false) -> bool:
+	if not is_inside_tree():
+		return false
+	var best_enemy: Node3D = null
+	var best_dist: float = 3.2 if force_check else 2.65
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var en: Node3D = node as Node3D
+		if en == null or not is_instance_valid(en):
+			continue
+		if en.has_method("is_alive") and not bool(en.call("is_alive")):
+			continue
+		var staggered: bool = en.has_method("get_state_name") and String(en.call("get_state_name")) == "STAGGER"
+		if not staggered:
+			continue
+		var cur_hp: Variant = en.get("current_hp")
+		var m_hp: Variant = en.get("max_hp")
+		if not force_check and cur_hp != null and m_hp != null and float(cur_hp) > float(m_hp) * 0.35:
+			continue
+		var d: float = global_position.distance_to(en.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_enemy = en
+	if best_enemy == null:
+		return false
+	aim(best_enemy.global_position - global_position)
+	state = "finisher"
+	_attack_elapsed = 0.0
+	_attack_hit_fired = false
+	_attack_kind = "finisher"
+	_attack_duration = 0.72
+	_attack_hit_time = 0.30
+	_attack_damage = 90.0 * _fusion_dmg_mult()
+	_attack_reach = 3.4
+	_iframe_timer = maxf(_iframe_timer, 0.72)
+	is_invulnerable = true
+	_emit_haptic("heavy_impact")
+	return true
 
 
 func _start_light_attack() -> void:
@@ -549,19 +677,19 @@ func _start_light_attack() -> void:
 			_attack_kind = "light_1"
 			_attack_duration = 0.48
 			_attack_hit_time = 0.17
-			_attack_damage = 22.0
+			_attack_damage = 22.0 * _fusion_dmg_mult()
 			_attack_reach = 2.55
 		2:
 			_attack_kind = "light_2"
 			_attack_duration = 0.50
 			_attack_hit_time = 0.18
-			_attack_damage = 26.0
+			_attack_damage = 26.0 * _fusion_dmg_mult()
 			_attack_reach = 2.65
 		_:
 			_attack_kind = "light_3"
 			_attack_duration = 0.62
 			_attack_hit_time = 0.23
-			_attack_damage = 36.0
+			_attack_damage = 36.0 * _fusion_dmg_mult()
 			_attack_reach = 2.95
 
 	_emit_vitals(true)
@@ -579,7 +707,7 @@ func _start_heavy_attack() -> void:
 	_attack_kind = "heavy"
 	_attack_duration = 0.78
 	_attack_hit_time = 0.34
-	_attack_damage = 62.0 if _has_ability("heavy_cleave") else 48.0
+	_attack_damage = (62.0 if _has_ability("heavy_cleave") else 48.0) * _fusion_dmg_mult()
 	_attack_reach = 3.15
 	_emit_vitals(true)
 
@@ -595,7 +723,7 @@ func _start_parry_counter() -> void:
 	_attack_kind = "parry_counter"
 	_attack_duration = 0.44
 	_attack_hit_time = 0.14
-	_attack_damage = 55.0
+	_attack_damage = 55.0 * _fusion_dmg_mult()
 	_attack_reach = 3.25
 	_iframe_timer = maxf(_iframe_timer, 0.22)
 	is_invulnerable = true
@@ -611,6 +739,8 @@ func _start_dodge() -> bool:
 	aim(_dodge_dir)
 	var has_step: bool = _has_ability("shadow_step")
 	state = "dodge"
+	_dodge_elapsed = 0.0
+	_perfect_dodge_triggered = false
 	_state_timer = SHADOW_STEP_DURATION if has_step else DODGE_DURATION
 	_iframe_timer = DODGE_IFRAME_DURATION + (0.06 if has_step else 0.0)
 	is_invulnerable = true
@@ -666,10 +796,24 @@ func _physics_process(delta: float) -> void:
 		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
 	is_parry_window_active = _parry_window_timer > 0.0
 
+	if _parry_pose_timer > 0.0:
+		_parry_pose_timer = maxf(0.0, _parry_pose_timer - delta)
+
 	if _parry_counter_timer > 0.0:
 		_parry_counter_timer = maxf(0.0, _parry_counter_timer - delta)
 		if _parry_counter_timer <= 0.0:
 			parry_counter_ready = false
+
+	if _fusion_active:
+		_fusion_timer -= delta
+		if _fusion_timer <= 0.0:
+			_fusion_active = false
+			_fusion_timer = 0.0
+			if _animator != null:
+				_animator.set_fusion_visual(false, 0.0)
+			if _shadow != null and _shadow.has_method("set_exhausted"):
+				_shadow.call("set_exhausted", 5.0)
+			_emit_toast("انقضى اندماج الظل", 1.8)
 
 	if _shadow_cooldown > 0.0:
 		_shadow_cooldown = maxf(0.0, _shadow_cooldown - delta)
@@ -679,11 +823,16 @@ func _physics_process(delta: float) -> void:
 		if _combo_reset_timer <= 0.0:
 			_combo_index = 0
 
+	if _locomotion_burst_timer > 0.0:
+		_locomotion_burst_timer = maxf(0.0, _locomotion_burst_timer - delta)
+		if _locomotion_burst_timer <= 0.0:
+			_locomotion_burst_state = ""
+
 	if _parry_flash_timer > 0.0:
 		_parry_flash_timer = maxf(0.0, _parry_flash_timer - delta)
 		if _parry_flash_ring != null:
 			_parry_flash_ring.visible = true
-			var s: float = 1.0 + (0.32 - _parry_flash_timer) * 2.5
+			var s: float = 0.85 + (0.30 - _parry_flash_timer) * 2.8
 			_parry_flash_ring.scale = Vector3(s, s, s)
 	elif _parry_flash_ring != null:
 		_parry_flash_ring.visible = false
@@ -713,6 +862,22 @@ func _physics_process(delta: float) -> void:
 
 	var move_vec: Vector3 = _get_world_move_dir()
 	var move_mag: float = clampf(Vector2(move_vec.x, move_vec.z).length(), 0.0, 1.0)
+	var moving_now: bool = move_mag > 0.08
+	if on_floor and state in ["idle", "move"]:
+		if moving_now and not _was_moving:
+			_locomotion_burst_state = "start"
+			_locomotion_burst_timer = 0.16
+		elif not moving_now and _was_moving:
+			_locomotion_burst_state = "stop"
+			_locomotion_burst_timer = 0.18
+		elif moving_now:
+			var mv_n: Vector3 = move_vec.normalized()
+			if _prev_move_dir.dot(mv_n) < -0.35:
+				_locomotion_burst_state = "turn"
+				_locomotion_burst_timer = 0.20
+			_prev_move_dir = mv_n
+	_was_moving = moving_now
+
 	var planar_target := Vector3.ZERO
 	var accel: float = 24.0
 	var decel: float = 28.0
@@ -725,17 +890,19 @@ func _physics_process(delta: float) -> void:
 		decel = 6.0
 
 	match state:
-		"light_attack", "heavy_attack", "parry_counter":
+		"light_attack", "heavy_attack", "parry_counter", "finisher":
 			_attack_elapsed += delta
 			var lunge_speed: float = 0.0
 			if _attack_elapsed < _attack_hit_time:
-				lunge_speed = 4.2 if state == "parry_counter" else (2.4 if _combo_index == 3 else 1.5)
+				lunge_speed = 4.2 if state == "parry_counter" else (3.6 if state == "finisher" else (2.4 if _combo_index == 3 else 1.5))
 			planar_target = facing * lunge_speed
 			if not _attack_hit_fired and _attack_elapsed >= _attack_hit_time:
 				_attack_hit_fired = true
 				ink_energy = minf(max_ink_energy, ink_energy + 6.0)
-				_emit_sfx("sword_heavy" if state == "heavy_attack" else "sword_light")
-				if state == "heavy_attack":
+				if _animator != null:
+					_animator.trigger_hit_stop(0.055 if state in ["heavy_attack", "finisher"] else 0.032)
+				_emit_sfx("sword_heavy" if state in ["heavy_attack", "finisher"] else "sword_light")
+				if state in ["heavy_attack", "finisher"]:
 					_emit_haptic("heavy_impact")
 				slash_hit_window.emit(_attack_kind, _attack_damage, _attack_reach, facing)
 				_emit_vitals(true)
@@ -748,6 +915,7 @@ func _physics_process(delta: float) -> void:
 					state = "guard"
 
 		"dodge":
+			_dodge_elapsed += delta
 			_state_timer -= delta
 			var d_speed: float = SHADOW_STEP_SPEED if _has_ability("shadow_step") else DODGE_SPEED
 			planar_target = _dodge_dir * d_speed
@@ -757,9 +925,9 @@ func _physics_process(delta: float) -> void:
 				if not _consume_buffered_action() and _guard_held:
 					state = "guard"
 
-		"shadow_lunge":
+		"shadow_lunge", "shadow_fusion":
 			_state_timer -= delta
-			planar_target = facing * 3.0
+			planar_target = facing * (3.0 if state == "shadow_lunge" else 0.0)
 			if _state_timer <= 0.0:
 				state = "idle"
 				_consume_buffered_action()
@@ -809,7 +977,6 @@ func _physics_process(delta: float) -> void:
 				else:
 					state = "move" if move_mag > 0.05 else "idle"
 
-	# Apply knockback decay cleanly alongside planar acceleration/deceleration.
 	_knockback_vel = _knockback_vel.move_toward(Vector3.ZERO, 18.0 * delta)
 	var cur_planar := Vector3(velocity.x, 0.0, velocity.z)
 	var target_total := planar_target + _knockback_vel
@@ -820,12 +987,11 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Resource regeneration outside spending states.
-	if state not in ["light_attack", "heavy_attack", "parry_counter", "dodge", "guard"]:
+	if state not in ["light_attack", "heavy_attack", "parry_counter", "dodge", "guard", "finisher"]:
 		stamina = minf(max_stamina, stamina + delta * 26.0)
-	ink_energy = minf(max_ink_energy, ink_energy + delta * 6.5)
+	var ink_regen: float = 9.5 if _fusion_active else 6.5
+	ink_energy = minf(max_ink_energy, ink_energy + delta * ink_regen)
 
-	# Footstep cadence while grounded and moving.
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if on_floor and state == "move" and horiz_speed > 1.2:
 		_footstep_timer -= delta
@@ -835,7 +1001,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		_footstep_timer = 0.08
 
-	# Fall-out-of-world protection.
 	if global_position.y < FALL_DEATH_Y and state != "dead":
 		health = 0.0
 		state = "dead"
@@ -851,10 +1016,31 @@ func _physics_process(delta: float) -> void:
 	_update_visual_state(speed_ratio, delta)
 
 
+func _resolve_anim_state(speed_ratio: float) -> String:
+	if _showcase_pose != "" and not _controls_enabled and state == "idle":
+		return _showcase_pose
+	if _parry_pose_timer > 0.0 and state == "guard":
+		return "parry"
+	if state == "jump" and velocity.y < -0.6:
+		return "fall"
+	if state == "move":
+		if _locomotion_burst_state != "":
+			return _locomotion_burst_state
+		if speed_ratio > 0.88:
+			return "sprint"
+		if speed_ratio > 0.48:
+			return "run"
+		return "walk"
+	if state == "idle" and _locomotion_burst_state == "stop":
+		return "stop"
+	return state
+
+
 func _update_visual_state(speed_ratio: float, delta: float) -> void:
 	if _guard_visual != null:
 		_guard_visual.visible = (state == "guard")
 	if _animator != null:
-		_animator.play_state(state, _combo_index, speed_ratio, delta)
+		_animator.set_vitals_ratios(health / maxf(max_health, 1.0), stamina / maxf(max_stamina, 1.0))
+		_animator.play_state(_resolve_anim_state(speed_ratio), _combo_index, speed_ratio, delta)
 	if _shadow != null:
 		_shadow.set_warrior_context(state, _combo_index)

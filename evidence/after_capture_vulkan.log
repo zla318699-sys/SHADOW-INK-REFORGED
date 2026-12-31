@@ -1,0 +1,15 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.318 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+=== SHADOW INK: visual_review_capture (1280x720) driver=vulkan shots=false ===
+[METRICS ONLY] 01-main-menu-arabic-rtl.png
+[METRICS ONLY] 02-teravin-ink-wash-hud.png
+[METRICS ONLY] 03-touch-ink-bridge-barrier.png
+[METRICS ONLY] 04-arvan-boss-encounter.png
+[METRICS ONLY] 09-combat-parry-game-feel.png
+[METRICS ONLY] 08-teravin-puzzles-and-mural.png
+[METRICS ONLY] 06-hero-multi-angle-silhouettes.png
+[METRICS ONLY] 07-living-shadow-states.png
+[METRICS ONLY] 05-nihilor-3d-ink-dragon.png
+[METRICS] wrote /home/antigravity/zla318699-sys/SHADOW-INK-REFORGED/evidence/after_reforged_metrics_vulkan.json
+=== CAPTURE SUMMARY: CAPTURED=9 FAILED=0 (shot09_ok=true) ===

@@ -1,47 +1,43 @@
-# COMBAT_DESIGN.md — SHADOW INK
+# تصميم القتال وعائلات الأعداء — `COMBAT_DESIGN.md` (`SHADOW-INK-REFORGED`)
 
-## 1. Combat Philosophy
-Combat blends deliberate third-person martial discipline (spacing, timed parries, armor-breaking heavy strikes, telegraphed boss phases) with live **Ink Craft** (barriers that intercept projectiles and charges, bridges that close chasms mid-fight). Every clash must remain readable on a 6-inch mobile screen via clean silhouettes, crimson telegraphs, crisp parry sparks, and mobile vibration feedback (`HapticsManager`).
+> **الحالة:** مواصفة V2.0 متزامنة مع `src/player/warrior_controller.gd` و`src/enemies/enemy_archetypes.gd` و`src/enemies/enemy_base.gd` (`IMPLEMENTED_UNVERIFIED` لترقيات Wave 3 — Phase 2 بانتظار Phase 3).
+> **المرجعية:** `AGENTS.md` ← `SHADOW-INK-ENGINEERING-TOOLKIT/REFORGED/COMBAT_DESIGN.md` ← `DESIGN/canon.md`.
+> **القيود:** توقيت مستقل عن FPS بالميلي ثانية (`ms`) | **صفر موسيقى** | **ممنوع `#0D0D0F` أو حلقات `TorusMesh` برتقالية للأعداء** | الحفاظ على 100% من العقود العامة المختبَرة.
 
-## 2. Warrior Moveset & Frame Rules (`src/player/warrior_controller.gd`)
-| Action | Input (Touch / PC Dev) | Behavior & Tuning |
-| --- | --- | --- |
-| **Walk / Run / Sprint** | Virtual Joystick (deadzone `0.14`, outer ring `>0.85` auto-sprint) / `WASD` + `Shift` | Weighted acceleration/deceleration, slope handling (`floor_max_angle = 48°`, `floor_snap_length = 0.28`), lowered traction on Blovin ice (`set_ice_traction(true)`). |
-| **Jump & Landing** | Jump Button / `Space` | Vertical clear over ground ember waves and chasm hops; brief grounded recovery pose. |
-| **3-Hit Light Combo** | Light Attack Button / `LMB` / `J` | Buffered 3-step calligraphic slash chain; quick recovery; blocked frontally by `seal_guard`. |
-| **Heavy Cleave** | Heavy Attack Button / `RMB` / `K` | Slower windup, high posture damage; breaks shielded `seal_guard` defenses and armored boss stances (`heavy_cleave` enhances armor break). |
-| **Directional Dodge / Shadow Step** | Dodge Button / `L` / `Ctrl` | `0.28s` invulnerability frames (`i-frames`); extends into a longer ink-dash once `shadow_step` is unlocked in Silora. |
-| **Guard & Timed Parry** | Hold Guard Button / `Q` / `F` | Sustained block reduces incoming blockable damage; the **first `0.22s`** of raising guard acts as a **Timed Parry** window (`EventBus.parry_succeeded`). |
-| **Parry Counterattack** | Light/Heavy after Parry | Successful parry triggers `35ms` haptic pulse, `parry_clang` SFX, parry VFX ring, puts the attacker into `STAGGER` (`1.6s`), and grants a **`1.5x` Counterattack** damage multiplier. |
-| **Shadow Lunge** | Shadow Ability Button / `E` | Detaches the Shadow silhouette to dash along facing direction (`ShadowCompanion.trigger_shadow_lunge`), unlocked after healing Nothir; disabled while Shadow is suppressed (Noxil) or sacrificed (Nihilor). |
+## 1. منظومة القتال المعاد تشكيلها (`src/player/warrior_controller.gd`)
 
-## 3. Animation & Hit Feedback (`src/player/warrior_animator.gd`)
-- Blends the 3 embedded GLB clips (`Idle`, `Run`, `InkSlash`) on the 23-bone `Shadow_Ink_Warrior_Phase0.glb` rig while applying additive `Skeleton3D` pose offsets (`process_priority = animator.process_priority + 1`) for `heavy_attack`, `dodge`, `guard`, `parry_counter`, `jump`, `land`, `hurt`, and `shadow_lunge`.
-- Strictly restores all bone poses upon returning to `Idle` so weapon limbs (`Forearm.R`) never lock or drift.
-- Combat feedback layers: `InkVfxPool` slash arcs & parry rings, `ProceduralAudio` steel/brush cues, subtle trauma shake (`ThirdPersonCamera`, respecting `reduce_shake`), and throttled `HapticsManager` pulses (`parry=35ms`, `heavy_impact=55ms`, `damage=70ms`).
+يعالج النظام تبعية التوقيت لعدد الإطارات وانعدام وزن الضربات:
+- **الجداول الزمنية المستقلة عن FPS `[مقترح — بانتظار اعتماد المستخدم ومراجعة متعة اللعب]`:**
 
-## 4. Enemy AI Framework & Four Archetypes (`src/enemies/`)
-All standard enemies inherit `EnemyBase` (`CharacterBody3D`, Layer 8) running an explicit 14-state Finite State Machine:
-`IDLE`, `PATROL`, `DETECT`, `INVESTIGATE`, `CHASE`, `POSITION`, `TELEGRAPH`, `ATTACK`, `DEFEND`, `DODGE`, `RECOVER`, `STAGGER`, `RETREAT`, `DEFEATED`.
-- **Anti-Clumping Steering:** Active enemies apply separation forces against peers in the `"enemies"` scene group so groups surround rather than stack.
-- **Fair Readability:** Every attack enters `TELEGRAPH` with a crimson visual cue before damage frames and exits into an explicit `RECOVER` punish window.
-- **Barrier Interception:** Enemy projectiles (Layer 32) raycast/collide against Layer 4 (`InkConstruct`), cleanly shattering against player-drawn Ink Barriers.
+| الفعل | `Startup (ms)` | `Active (ms)` | `Recovery (ms)` | الخاصية / `Cancel` | `Hit-Stop (ms)` |
+| --- | --- | --- | --- | --- | --- |
+| `Light 1 / 2` | `110–130` | `90–110` | `220–250` | Cancel إلى `Light/Dodge` بعد `140ms` | `35–45` |
+| `Light 3` (ختام) | `150` | `120` | `280` | دفع خفيف + مسار حبر أوضح | `50–55` |
+| `Heavy` | `320–420` | `130–160` | `380–480` | `Attack Commitment` + كسر `Poise` عالٍ | `75–95` |
+| `Dodge` / `Perfect Dodge` | `0–20` | `i-frames 200–250` | `140–180` | خطوة ظل قصيرة عند التفادي المثالي | — |
+| `Parry` → `Counterattack` | `30` | `150–180` | `260` | صدمة `Poise` قوية وفتح `Guard Break` | `90–110` |
 
-| Archetype ID | Role & Sculpted Silhouette | Primary Counterplay |
-| --- | --- | --- |
-| `ink_stalker` | Fast melee flanker that retreats after lunges | Timed parry (`0.22s`) → `1.5x` counter |
-| `gale_archer` | Mid-range wind-ink archer | Draw an **Ink Barrier** to block volleys, then advance |
-| `seal_guard` | Shielded heavy defender blocking frontal light strikes | Break stance with **Heavy Cleave** or **Parry** |
-| `eclipse_wisp` | Hovering shadow-leech that strafes and telegraphs lunges | Dodge/parry lunge or intercept with Ink Barrier |
+- **الأمان في الاختبارات والمدخلات:** يعتمد `Hit-Stop` على مؤقت مضبوط لا يعلّق الاختبارات الآلية (`headless`) ولا يُسقط `Input Buffer` (`120–150ms` `[مقترح]`).
+- **`Contextual Finisher` و`Shadow Fusion`:** تفعيل ضربة حاسمة سياقية على الأعداء المترنحين (واستعادة الحرّاس في مواجهات الزعماء بدل القتل/الغنائم)، واستدعاء `trigger_shadow_fusion()` لاندماج مؤقت مع الظل يعزّز حدة الضربات بوهج ختم قرمزي `#B8332A` محدود (`<5%`).
+- **عناصر `Game Feel` المقيدة:** شرائط `brush_slash_vfx.gdshader` المجمّعة في `src/art/ink_vfx_pool.gd`، ردود فعل اتجاهية، صوت حبر ونصل عبر `procedural_audio.gd` (صفر موسيقى)، اهتزاز كاميرا قابل للتعطيل (`SaveManager.get_setting("camera_shake", true)`), واهتزازات لمسية عبر `haptics_manager.gd`. **الشرط الإلزامي:** ألا تحجب هذه المؤثرات إشارة `Telegraph` الخاصة بالعدو أبدًا.
 
-## 5. Multi-Phase Boss Framework (`src/bosses/boss_base.gd`)
-All 8 Realm Guardians and 2 Nihilor endgame bosses inherit `BossBase`:
-- **Structure:** Cinematic intro focus (`ThirdPersonCamera` `BOSS` mode + `80ms` intro haptic), Phase 1 → Phase 2 escalation at `50% HP`, telegraphed pattern cycles with recovery windows, stagger gauge, clean retry reset on warrior death (`reset_encounter()`), and `heal_guardian()` peaceful restoration upon victory (for all 8 Guardians).
-- **Guardian Matrix:**
-  - **Part I (Canonical):** Arvan (barrier + parry), Valzar (chasm bridges), Nothir (Shadow-Suppression Obelisk melee duel), Ilarion (pillar/barrier cover vs razor squalls).
-  - **Part II:** Kalith `[PROPOSAL]` (ember rings + heavy guard break), Morvan `[PROPOSAL]` (tremors + frost waves + anchored bridges), Anivora Warden `[PROPOSAL]` + Ink Dragon swoops, Arkos `[PROPOSAL]` (dual Barrier + Bridge vs rotating seal beams).
-  - **Nihilor Endgame (Canonical):** Ink Dragon (14-bone aerial erasure duel → triggers Shadow fading) and Unmasked Teacher (mirror calligraphy strikes, feints, rapid parryable flurries fought without the Shadow—the hardest duel in the game).
+## 2. عائلات الأعداء الست (`src/enemies/enemy_archetypes.gd` و`enemy_base.gd`)
 
-## 6. Third-Person Camera & Touch Ergonomics (`src/camera/`, `src/input/`)
-- **Camera Modes:** `EXPLORATION`, `COMBAT`, `LOCK_ON`, `BOSS`, `CONTEXTUAL`; spring/raycast collision against Layer 1 (Terrain) only so ink barriers or enemies never jerk the camera.
-- **Mobile Multi-Touch Layout (`MobileTouchHud`):** Left virtual joystick (deadzone `0.14`, auto-sprint `>0.85`), right camera drag zone, ergonomic radial combat cluster (Light, Heavy, Dodge, Guard/Parry hold, Jump, Shadow, Lock-On, Interact), and a dedicated **Ink Draw Toggle / Hold-to-Draw Canvas** (`رسم الحبر`) so finger drawing never conflicts with camera pan or combat buttons. Supports Safe Areas, Left-Handed mirror layout, button scaling (`0.8`–`1.35`), and simultaneous PC keyboard/mouse input.
+تُمثَّل العائلات الست مع **الإبقاء التام على المعرّفات القديمة** (مثل `ink_stalker` وغيره) متوافقة مع الاختبارات الآلية:
+
+| العائلة | الدور التكتيكي والـSilhouette | اللون (خارج `#0D0D0F` — حد `>= #3A3F45`) | استجابة الحبر والظل |
+| --- | --- | --- | --- |
+| `broken_guardian` | ضغط ثقيل أمامي، درع/جسم عريض | رمادي حبري `#4A4E52` وجادي باهت | ارتداد و`Stagger` عند `Ink Barrier` |
+| `ink_hunter` | رشيق، التفاف ومطاردة | رمادي دخاني مع لمسة قرمزية `<5%` | ينكشف ظهره لتشتيت `Detached Shadow` |
+| `hollow_warrior` | دفاع اتجاهي متوازن | رمادي حجري `#6B7075` | يُكسر دفاعه بـ`Heavy` أو التفاف الظل |
+| `corrupted_spirit` | مقذوفات/مسافة وحركة انسيابية | ضبابي جادي `#5E7A6B` | تُصد/تُعكس مقذوفاته بالحاجز الحبري |
+| `wind_sentinel` | رمح ريح طويل وسيطرة مسافة | رمادي فضي `#B9BEB8` وحدود `>= #3A3F45` | ينكسر تفوقه خلف ساتر أو حاجز مثبت |
+| `ancient_beast` | اندفاع أرضي خطي | صخري حبري مخفف | تُقيّده الفخاخ الحبرية (`trap`) بمسار الاندفاع |
+
+- **إلغاء حلقة `TorusMesh` البرتقالية:** استُبدلت الإشارة الصارخة المرصودة في الصورة `03` بقوس فرشاة أرضي راقٍ ومقروء مع `Anticipation` جسدي واضح وصوت ريح/احتكاك.
+- **مكافحة التكدس القتالي (`CPU Budget`):** نظام أذونات هجوم وتباعد تحديثات الملاحة لحماية معالج `AMD Ryzen 5 PRO 7545U` وذاكرة `7.28 GiB` وهواتف Android لاحقًا.
+
+## 3. بوابات التحقق
+
+- نجاح `vertical_slice_and_systems_test.gd` (المرجع القاعدي: `31/31 PASS`؛ إعادة التشغيل على كود Wave 3: **`BLOCKED`/`NOT_STARTED` حتى Phase 3**).
+- بوابة اللعب البشري (10 دقائق للقتال والكوبري في تيراڤين): `PENDING_USER_APPROVAL`.

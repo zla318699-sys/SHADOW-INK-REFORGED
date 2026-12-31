@@ -1,43 +1,67 @@
-# MOBILE_PERFORMANCE.md — SHADOW INK
+# تقرير الأداء والذاكرة — SHADOW INK: REFORGED
 
-Last Updated: `2026-12-30` (Pass 2 — Updated with `@qa-builder` Observed Metrics)
+> [!WARNING]
+> **تحذير منهجي إلزامي (بروتوكول منع التلفيق):** جميع القياسات أدناه جرت على **بيئة سحابية (`Ubuntu 24.04 x86_64`) بعرض برمجي على المعالج (`Mesa llvmpipe` / `lavapipe`, LLVM 20.1.2)** وليست دليلًا على أداء جهاز Windows بذاكرة **`~7GB RAM` (`AMD Radeon(TM) Graphics`, `512 MB UMA VRAM`)** أو أي هاتف Android حقيقي. الهدف من هذه المقارنة هو **المقارنة النسبية للـDraw Calls والمثلثات واستهلاك VRAM/RAM بين `BEFORE` و`AFTER` وبين `gl_compatibility` و`vulkan`**.
 
-## 1. Performance Targets & Hardware Constraints
-- **Primary Performance Target:** Mid-range Android phones (Vulkan 1.0 `Mobile` renderer; OpenGL ES 3.0 / `Compatibility` fallback) targeting **30 FPS (`33.3 ms`) baseline**, with optional **60 FPS (`16.6 ms`)** on `High` preset devices.
-- **Observed Windows Dev/Test Host:**
-  - OS: Microsoft Windows 11 Pro (Build `26300`)
-  - CPU: AMD Ryzen 5 PRO 7545U w/ Radeon 740M Graphics (6 Cores / 12 Threads)
-  - GPU: AMD Radeon(TM) Graphics (Driver `32.0.32031.5009`, Vulkan `1.4.367` Forward Mobile / OpenGL `3.3.0` Core Profile)
-  - Total Physical RAM: **7.28 GiB**
-- **Host Safety Gate (Proven Effective):** Strictly ONE Godot process executed at a time; zero Android emulators; zero Blender concurrency; Android debug export used precompiled `android_debug.apk` template (`use_gradle_build=false`), completing cleanly with `501.4 MiB` free RAM and zero OOM.
+---
 
-## 2. Quality Presets (`src/core/quality_manager.gd`)
-| Preset | 3D Viewport Scale (`scaling_3d_scale`) | Default FPS Cap | Paper Grain Overlay | Particle Multiplier | LOD Bias | Intended Tier |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Low** | `0.75` | `30` | Off (`false`) | `0.40` | `0.70` | Low-end Android / weak iGPU |
-| **Medium** (Default) | `0.90` | `30` | On (`true`) | `0.75` | `1.00` | Mid-range Android / `7.28 GiB` dev laptop |
-| **High** | `1.00` | `60` (optional) | On (`true`) | `1.00` | `1.35` | Flagship Android / capable PC |
+## 1. مقارنة `BEFORE vs AFTER` الكاملة (`1280×720`, preset `High`)
 
-## 3. Architectural Optimizations Status
-| Subsystem | Optimization Strategy | Desktop / Automated Status | Real Phone Hardware Status |
-| --- | --- | --- | --- |
-| **World Streaming (`WorldStreamer`)** | Strictly ONE of the 9 realms exists in the scene tree at a time (`remove_child` + `queue_free` before switching); verified across all 9 sequential realm swaps in `nine_realms_and_save_test.gd`. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Instanced Foliage & Rocks (`RealmBuilder`)** | Pines, bamboo clusters, and boulders rendered via `MultiMeshInstance3D` with `visibility_range_end` LOD culling. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Mobile-Safe Shaders (`assets/shaders/`)** | All 5 `.gdshader` files verified compiling with `0` errors on both Vulkan `1.4.367` Forward Mobile and OpenGL `3.3.0` Compatibility; zero `hint_screen_texture`, zero `hint_depth_texture`, zero fluid sims. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Zero-Alloc VFX (`InkVfxPool`)** | Pre-allocated bounded pools (16 slash arcs, 32 ink drops, 8 parry rings, 4 heal waves) verified in `vertical_slice_and_systems_test.gd`. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Dragon VFX (`DragonRig`)** | Single 14-bone `Skeleton3D`, pooled `ImmediateMesh` ribbon, capped 24-drop splatter pool; visually rendered in Nihilor screenshot. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Audio Footprint (`ProceduralAudio`)** | 14 synthesized 16-bit mono `22050 Hz` PCM WAV cues (zero heavy music tracks); verified in `vertical_slice_and_systems_test.gd` and keeps total APK at `53.97 MiB`. | `VERIFIED` | `BLOCKED` (no USB phone) |
-| **Touch Ink Sampling (`TouchInkCaster`)** | Input decimated to `>= 12px` spacing and max `24` samples; deterministic construct collision teardown verified. | `VERIFIED` | `BLOCKED` (no USB phone) |
+المصادر: `evidence/before_baseline/baseline_metrics.json` (commit `ae0529c`) مقابل `evidence/after_reforged_metrics.json` (`2026-12-31`).
 
-## 4. Measured Observations & Remaining Hardware Gates
-| Check | Renderer / Target | Status | Exact Observed Measurement |
-| --- | --- | --- | --- |
-| **Headless Import & Compile** | Godot `4.8-stable` (Windows) | `VERIFIED` | `EXIT_CODE=0`, FreeRAM `714.3 MiB`, `36` classes, `0` errors |
-| **Systems Suite (`mobile`)** | Vulkan `mobile` (Windows 740M) | `VERIFIED` | `31 PASS / 0 FAIL`, `EXIT_CODE=0`, FreeRAM `547.4 MiB` |
-| **Systems Suite (`gl_compatibility`)** | OpenGL `gl_compatibility` (Windows 740M) | `VERIFIED` | `31 PASS / 0 FAIL`, `EXIT_CODE=0`, FreeRAM `383.3 MiB` |
-| **9-Realms Sequential Stress (`mobile`)** | Vulkan `mobile` (Windows 740M) | `VERIFIED` | `40 PASS / 0 FAIL`, `EXIT_CODE=0`, FreeRAM `715.2 MiB` |
-| **9-Realms Sequential Stress (`gl_compatibility`)** | OpenGL `gl_compatibility` (Windows 740M) | `VERIFIED` | `40 PASS / 0 FAIL`, `EXIT_CODE=0`, FreeRAM `634.6 MiB` |
-| **Windowed `1280x720` Capture (`High` Preset)** | Vulkan `1.4.367` Forward Mobile (AMD Radeon 740M iGPU) | `VERIFIED` (Capture) / `PARTIAL` (FPS) | `5/5` PNGs captured cleanly (`EXIT_CODE=0`). Observed **~`10–14 FPS` during synchronous PNG screenshot readback on `High` preset** on the integrated Radeon 740M; recommends `Medium` (`0.90` scale, `30 FPS` cap) as default on integrated GPUs and mid-range phones. |
-| **Android APK Size & Export Footprint** | Precompiled template (`arm64-v8a` + `armeabi-v7a`) | `VERIFIED` | `56,593,217 bytes` (`53.97 MiB`), `EXPORT_EXIT_CODE=0`, FreeRAM `501.4 MiB` |
-| **Physical Android Device FPS & 20-Min Thermal** | Real USB Android phone (`adb devices`) | `BLOCKED` | `adb devices` returned empty list — requires physical Android hardware for real mobile FPS, 1% low, touch latency, and thermal profiling. |
-| **iOS Metal Performance & Thermal** | Apple device via macOS + Xcode | `BLOCKED` | Unavailable on Windows 11 host. |
+### 1.1 مسار `opengl3` (`gl_compatibility` — الافتراضي المعتمد)
+
+| المشهد | `BEFORE` FPS | **`AFTER` FPS** | نسبة السرعة | `DC` (قبل -> بعد) | `Primitives` (قبل -> بعد) | `VRAM` (قبل -> بعد) | `RAM` (قبل -> بعد) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `01-main-menu-arabic-rtl.png` | `21.76` *(2D ثابت)* | **`7.42`** *(3D حي بتنين)* | `×0.34` | `19 -> 230` | `2,514 -> 62,579` | `20.32 -> 27.00 MB` | `71.40 -> 76.23 MB` |
+| `02-teravin-ink-wash-hud.png` | `3.38` | **`7.68`** | **`×2.27`** | `250 -> 320` | `118,044 -> 82,679` (`-30.0%`) | `28.74 -> 33.54 MB` | `74.19 -> 76.72 MB` |
+| `03-touch-ink-bridge-barrier.png` | `3.85` | **`7.95`** | **`×2.06`** | `273 -> 321` | `130,358 -> 62,206` (`-52.3%`) | `28.79 -> 33.57 MB` | `74.27 -> 76.78 MB` |
+| `04-arvan-boss-encounter.png` | `4.51` | **`8.76`** | **`×1.94`** | `191 -> 205` | `38,264 -> 33,509` (`-12.4%`) | `28.83 -> 33.63 MB` | `74.38 -> 76.86 MB` |
+| `05-nihilor-3d-ink-dragon.png` | `4.31` | **`10.76`** | **`×2.50`** | `210 -> 232` | `65,355 -> 37,622` (`-42.4%`) | `29.23 -> 33.81 MB` | `74.44 -> 76.65 MB` |
+| `06-hero-multi-angle-silhouettes.png` | — | **`8.80`** | — | `295` | `66,503` | `33.61 MB` | `76.82 MB` |
+| `07-living-shadow-states.png` | — | **`8.39`** | — | `296` | `55,763` | `33.61 MB` | `76.82 MB` |
+| `08-teravin-puzzles-and-mural.png` | — | **`9.36`** | — | `247` | `51,352` | `33.61 MB` | `76.84 MB` |
+| `09-combat-parry-game-feel.png` | — | **`8.59`** | — | `271` | `60,179` | `33.61 MB` | `76.84 MB` |
+
+### 1.2 مسار `vulkan` (`--rendering-driver vulkan` عبر Lavapipe)
+
+| المشهد | `BEFORE` FPS | **`AFTER` FPS** | `DC` (قبل -> بعد) | `VRAM` (قبل -> بعد) | `RAM` (قبل -> بعد) | `VRAM` مقارنة بـ`gl_compatibility` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `01-main-menu-arabic-rtl.png` | `14.75` | **`6.73`** | `19 -> 159` | `37.28 -> 94.91 MB` | `78.49 -> 84.51 MB` | **`+67.91 MB` (`3.52×` أعلى)** |
+| `02-teravin-ink-wash-hud.png` | `1.48` | **`6.85`** | `185 -> 226` | `92.58 -> 97.16 MB` | `82.32 -> 85.14 MB` | **`+63.62 MB` (`2.90×` أعلى)** |
+| `03-touch-ink-bridge-barrier.png` | `3.54` | **`7.14`** | `191 -> 215` | `94.41 -> 97.22 MB` | `82.44 -> 85.22 MB` | **`+63.65 MB` (`2.90×` أعلى)** |
+| `04-arvan-boss-encounter.png` | `4.51` | **`8.90`** | `142 -> 143` | `94.42 -> 97.24 MB` | `82.57 -> 85.31 MB` | **`+63.61 MB` (`2.89×` أعلى)** |
+| `05-nihilor-3d-ink-dragon.png` | `2.39` | **`9.04`** | `161 -> 165` | `94.87 -> 97.46 MB` | `82.61 -> 85.23 MB` | **`+63.65 MB` (`2.88×` أعلى)** |
+| `06..09` (المشاهد الإضافية) | — | **`6.74–7.66`** | `166–193` | **`97.22–97.24 MB`** | `85.28–85.32 MB` | **`~2.89×` أعلى** |
+
+> **ملاحظة تقنية دقيقة حول حقل `rendering_method` في JSON:** أظهر ملف `after_reforged_metrics.json` قيمة `"rendering_method": "gl_compatibility"` داخل سجل تمريرة `vulkan` لأن `ProjectSettings` يقرأ القيمة المحفوظة في `project.godot`؛ لكن مشغّل الرندرة الفعلي كان **`vulkan` (Lavapipe)** بدليل قفزة `VRAM` (`~95–97 MB` مقابل `~27–34 MB`) وانخفاض `DC` (`143–226` مقابل `205–321`).
+
+---
+
+## 2. ملاءمة كرت المستخدم `AMD Radeon(TM) Graphics (512 MB UMA VRAM)`
+
+- التحول من الافتراضي السابق (`mobile` / Vulkan: **`92.58–94.87 MB`** VRAM في مشاهد اللعب القاعدية و**`94.91–97.46 MB`** في `AFTER`) إلى **`gl_compatibility`** (**`27.00–33.81 MB`** VRAM) يوفّر **`~63.6–67.9 MB`** مباشرةً من ذاكرة **`512 MB UMA VRAM`** — أي خفض استهلاك الـVRAM من نحو **`19%`** إلى نحو **`6.6%`** فقط قبل إضافة عوالم إضافية أو تعدد الأصوات والمشاهد.
+- زيادة `RAM` الساكنة في `gl_compatibility` بين `BEFORE` و`AFTER` بقيت طفيفة جدًا (`74.2–74.4 MB -> 76.6–76.9 MB`, نحو `+2.4 MB` فقط) رغم إضافة 7 مناطق في تيراڤين وأطالس الخامات الـ4 والديوراما الحية والمرفقات النحتية للبطل والظل والتنين وأرفان.
+
+---
+
+## 3. أسباب الانهيار السابقة وكيف عولجت
+
+| السبب التقني السابق | المعالجة المنفَّذة في Wave 3 | النتيجة المقاسة / الحالة |
+| --- | --- | --- |
+| **حسابات شيدر ثقيلة لكل بكسل:** حلقات `28` `hash`/بكسل في شيدرات السطح و`9` `hash21`/بكسل في `paper_grain_overlay.gdshader` وحلقات `exp()` في الماء. | استبدلت بـ**4 أطالس PNG مسبقة الحساب** (`ink_wash_lut`, `parchment_grain_tile`, `dry_brush_atlas`, `ink_bleed_noise`, إجمالي `~339 KB`) مع منع `SCREEN_TEXTURE` و`DEPTH_TEXTURE` نهائيًا. | مضاعفة الأداء البرمجي **`×1.94–×2.50`** في `02..05` (`VERIFIED` على `llvmpipe`). |
+| **شفافية كاملة (`ALPHA`) وOverdraw في الحبر:** مما تسبب في هبوط `14 -> 6 FPS` بالنسخة السابقة. | تفعيل **`ALPHA_SCISSOR_THRESHOLD = 0.36`** في `ink_construct.gdshader` و`0.40` في `dense_black_ink.gdshader`، وتجميع `StaticBody3D` بـ`Object Pooling`. | تقليص مثلثات `03` بنسبة **`-52.3%`** (`130,358 -> 62,206`) (`VERIFIED`). |
+| **عبء `Vulkan` الافتراضي:** `project.godot` كان مضبوطًا على `mobile`. | تحويل `renderer/rendering_method` و`.mobile` إلى **`gl_compatibility`**. | خفض `VRAM` إلى **`~27.0–33.8 MB`** (**`2.9×–3.5×` أقل**) (`VERIFIED`). |
+| **فوضى هندسية (`118K–130K Prims`):** تكرار مجسمات ثقيلة في تيراڤين. | استخدام `MultiMeshInstance3D` للأشجار والأعشاب والصخور والأوراق ومخزن `_mesh_cache`. | خفض المثلثات `02`: `-30.0%`، `03`: `-52.3%`، `05`: `-42.4%` (`PARTIAL` — `DC` ارتفع قليلًا بسبب المرفقات النحتية وإضافات المناطق السبع ويُحسَّن على العتاد الحقيقي إن لزم). |
+
+---
+
+## 4. مستويات الجودة (`QualityManager`: `Low / Balanced / High`)
+
+| المستوى | `scaling_3d_scale` | الظلال / `LOD` | الهدف | الحالة |
+| --- | --- | --- | --- | --- |
+| **`Low`** | `0.75` | ظلال مخفضة / مبسّطة + حد أقل للجسيمات | أضعف أجهزة `~7GB RAM` وهواتف Android الاقتصادية | `IMPLEMENTED_UNVERIFIED` *(على العتاد الحقيقي)* |
+| **`Balanced`** *(يقبل `Medium` كـalias)* | `0.90` | توازن دقة الحبر والظلال | التوازن الافتراضي للموبايل وWindows المدمج | `IMPLEMENTED_UNVERIFIED` *(على العتاد الحقيقي)* |
+| **`High`** | `1.00` | كامل المؤثرات والظلال الخفيفة | لقطات المرجع والتجارب المريحة (`1280×720`) | `VERIFIED` *(لقطات `llvmpipe` فقط)* |
+
+**الخطوة التالية الحاسمة:** قياس **`Play-ShadowInk-Compatibility.cmd`** على جهاز Windows الحقيقي (`~7GB RAM`, `AMD Radeon 512 MB UMA`) والتحقق من هدف **`30 FPS` (`<= 33.3 ms`)** ثم هاتف Android في المرحلة المخصصة (`PENDING_USER_APPROVAL`).

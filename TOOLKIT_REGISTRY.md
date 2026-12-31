@@ -1,27 +1,35 @@
-# TOOLKIT_REGISTRY.md — SHADOW INK Toolchain & Provenance
+# سجل الأدوات والبيئات — `TOOLKIT_REGISTRY.md` (`SHADOW-INK-REFORGED`)
 
-Source toolkit reference: `D:\SHADOW-INK-ENGINEERING-TOOLKIT\SHADOW-INK-ENGINEERING-TOOLKIT-41d3eb1d8e58e95538c55d76c504b04214e70c1b\TOOLKIT_REGISTRY.json`.
-Policy: **Zero paid software, zero paid APIs, zero expiring trials, zero hidden cloud dependencies.** Free tooling does not imply store publishing fees are free (Google Play / Apple App Store fees remain out of scope).
+> **السياسة:** أدوات مجانية ومفتوحة المصدر 100% فقط — **صفر اشتراكات، صفر APIs مدفوعة، صفر نسخ تجريبية، صفر أسرار أو حسابات سحابية مخفية.**
+> **مصدر الحقيقة:** `SHADOW-INK-ENGINEERING-TOOLKIT/REFORGED/TOOLKIT_REGISTRY.md` + الفحوص الفعلية المسجّلة في `#16` و`#30` (`evidence/before_baseline/`).
 
-## 1. Active Local Toolchain (Observed on Host `2026-12-30`)
-| Tool | Version / Artifact | Verified Local Path | License | Status |
+## 1. مقارنة البيئات الثلاث (`VERIFIED` مقابل `BLOCKED`)
+
+| البيئة | العتاد / النظام | المحرك والأدوات المتحقق منها | حدود الدليل والاستخدام |
+| --- | --- | --- | --- |
+| **مضيف المستخدم (Windows)** | Windows 11 Pro (Build 26300)، `AMD Ryzen 5 PRO 7545U` (6C/12T)، **`AMD Radeon(TM) Graphics` (`512 MB UMA VRAM`, Driver `32.0.32031.5009`)**، **`7.28 GiB RAM`** | وفق سجل المضيف السابق: `Godot 4.8-stable` (Win64)، `Export Templates 4.8.stable`، `Temurin JDK 17` (`17.0.21.1+2`)، `Android SDK` (`android-35/36`, `build-tools 35.0.0/36.1.0`)، `adb.exe`، `Git 2.56.0`، و`debug.keystore` محلي (مسح من Git). | **بيئة الحقيقة لأداء Windows `512 MB VRAM`!** لم يُعَد قياس بناء Wave 3 عليها بعد (`BLOCKED` لحين سحب الفرع وتشغيل `.cmd`). |
+| **البيئة السحابية (Cloud VM)** | Ubuntu 24.04 x86_64، `15 GiB RAM`، `85 GiB` قرص حر | **`Godot 4.8.stable.official.6b1d9928d`** (`/home/antigravity/.local/bin/godot` — `SHA-512` مطابق)، `xvfb-run`، `Mesa 25.2.8` (`OpenGL 4.5` و`Vulkan 1.4.318` CPU **`llvmpipe`**)، `ffmpeg 6.1.1`، `python3-pil 10.2.0` / `numpy 1.26.4` (عبر `/usr/bin/python3`)، `OpenJDK 21.0.13.0.3`، `adb 1.0.41/37.0.1`، `sdkmanager`، `git 2.56.1`، `gh`، خطوط `Noto Arabic`. | **فحص برمجي واختبارات headless ومعاينة بصرية فقط.** رندرة **`Mesa llvmpipe` ليست دليلًا على أداء Windows `512 MB VRAM` أو هاتف Android حقيقي.** |
+| **هاتف Android فعلي** | لم يُربط بعد في هذه الجلسة | غير متوفر (`adb devices` بلا جهاز متصل) | **`BLOCKED`** — مؤجّل لبوابة المرحلة 7 واختبار الحرارة واللمس الحقيقي. |
+
+## 2. دليل اختيار `gl_compatibility` على `AMD Radeon 512 MB VRAM`
+
+| المشهد (`evidence/before_baseline/baseline_metrics.json` — `BEFORE`) | `gl_compatibility` (`opengl3`) VRAM | `mobile` (Vulkan) VRAM | نسبة زيادة Vulkan | ملاحظة هندسية |
 | --- | --- | --- | --- | --- |
-| **Godot Engine (Standard)** | `4.8-stable` (Win64 GUI & Console, GDScript) | `D:\SHADOW-INK\Phase-1\Engine\Godot_v4.8-stable_win64.exe` & `Godot_v4.8-stable_win64_console.exe` | MIT (+ bundled third-party notices) | `VERIFIED` (import, 142 tests, visual capture, and APK export exit `0`) |
-| **Godot Export Templates** | `4.8.stable` | `D:\SHADOW-INK\Phase-1\Engine\editor_data\export_templates\4.8.stable` (mirror in toolkit `tools\godot-export-templates\4.8.stable`) | MIT (+ bundled third-party notices) | `VERIFIED` (`ShadowInk-v1.0-debug.apk` exported with `use_gradle_build=false`) |
-| **Eclipse Temurin JDK 17** | `jdk-17.0.21.1+2` | `...\tools\jdk\jdk-17.0.21.1+2` | GPL-2.0 with Classpath Exception (OpenJDK) | `VERIFIED` (used with `apksigner` verification) |
-| **Android SDK Command-Line & Build Tools** | `platforms/android-35` & `android-36`, `build-tools/35.0.0` & `36.1.0` (added via official `android.exe sdk install` for Godot 4.8), `cmdline-tools` | `...\tools\android-sdk\` | Android SDK Terms + component-specific licenses | `VERIFIED` (`aapt2` badging & `apksigner` `v2`/`v3` verified) |
-| **Android Platform Tools (ADB)** | `adb.exe` | `...\tools\android-sdk\platform-tools\adb.exe` (mirror in `...\tools\adb\platform-tools\`) | Android SDK Terms + component licenses | `VERIFIED` (`adb devices` ran exit `0`; physical phone `BLOCKED`: none attached) |
-| **Debug Keystore (Local Dev)** | `debug.keystore` (`androiddebugkey`) | `D:\SHADOW-INK\Phase-1\Engine\editor_data\keystores\debug.keystore` | Local self-signed debug key (not for store release) | `VERIFIED` (path configured in `export_presets.cfg`) |
-| **Git for Windows** | `git version 2.56.0.windows.2` | System `PATH` | GPL-2.0-only | `VERIFIED` (`git --version` observed) |
+| `01_main_menu` | `20.32 MB` | `37.28 MB` | `1.83×` | — |
+| `02_teravin_hud` (`250 DC`, `118K Prims`) | `28.74 MB` | `92.58 MB` | **`3.22×`** | استنزاف كبير لذاكرة `512 MB UMA` |
+| `03_ink_bridge_barrier` (`273 DC`, `130K Prims`) | `28.79 MB` | `94.41 MB` | **`3.28×`** | أعلى عبء هندسي + Overdraw |
+| `04_arvan_boss` (`191 DC`, `38K Prims`) | `28.83 MB` | `94.42 MB` | **`3.28×`** | — |
+| `05_nihilor_dragon` (`210 DC`, `65K Prims`) | `29.23 MB` | `94.87 MB` | **`3.25×`** | — |
 
-## 2. Deferred / Inactive Tools & Platform Boundaries
-| Tool / Platform | Priority / Status | License & Reason |
+- **القرار الهندسي في Wave 3:** ضبط **`gl_compatibility`** كافتراضي في `project.godot` (سطح المكتب والموبايل) لحماية ميزانية `512 MB UMA VRAM` والهواتف الاقتصادية، مع الإبقاء على `Play-ShadowInk-Compatibility.cmd` و`Play-ShadowInk-Mobile.cmd` لاختبار المقارنة لاحقًا على جهاز المستخدم.
+- **ملاحظة JDK بين البيئتين:** في سجل Windows السابق استُخدم `Temurin JDK 17`؛ أما في Cloud VM فيوجد `OpenJDK 21.0.13.0.3` (لم يُستخدم لتصدير APK هنا — بناء APK خارج نطاق Wave 3 Phase 2).
+
+## 3. الأدوات المؤجَّلة / المستبعدة والمهارات المرجعية
+
+| الأداة / المنظومة | الحالة | السبب / القيد |
 | --- | --- | --- |
-| **Blender** | `BLOCKED` / Deferred (`P2`) | GPL-3.0-or-later. Minimum `8 GB` RAM exceeds this host's `7.28 GiB`; replaced cleanly by verified user GLB + procedural `InkMeshBuilder` & `DragonRig`. Never run alongside Godot. |
-| **Krita / Inkscape / Audacity / Material Maker** | `NOT_STARTED` / Optional (`P2`–`P3`) | Not required for current build; procedural shaders and `ProceduralAudio` cover art & SFX cleanly offline. |
-| **Android Studio / AVD Emulator** | Excluded by policy | Heavy RAM footprint prohibited on `7.28 GiB` host; use physical Android device via USB debugging (`adb`) only. |
-| **MCP Servers (`godot-mcp`, `context7`, `github-mcp`)** | Inactive / Excluded (`P4`) | Native Godot CLI is lighter and zero-quota; `context7` excluded due to remote service quota/paid tiers. |
-| **iOS Build Toolchain (macOS + Xcode + Apple Developer Signing)** | `BLOCKED` on Windows host | Apple prohibits compiling/signing iOS IPA packages on Windows. Shipping iOS later requires a macOS machine, Xcode, Godot 4.8 iOS export templates, and an Apple Developer signing identity. No iOS build is claimed on this host. |
-
-## 3. Toolkit Skill Registries (Reference Only)
-The engineering toolkit contains 12 mobile/Antigravity skills (`si-android-first`, `si-touch-ink-gesture`, `si-dragon-technical-art`, `si-mobile-shader-budget`, `si-godot-architecture`, `si-gdscript-regression`, `si-android-export-triage`, `si-asset-pipeline`, `si-resource-gate`, `si-antigravity-workspace`, `si-gameplay-quality-gate`, `si-nature-haptics-mobile`) and 17 historical custom skills (`REGISTRIES/activation.json`). Vendor hooks and upstream plugins (`GUT`, `godot-jolt`, `Beehave`, `Terrain3D`, `Dialogue Manager`) remain **inactive reference-only** (`REFERENCE_ONLY`); the game uses pure zero-dependency Godot 4.8 GDScript.
+| **Blender / Krita / Inkscape / Audacity** | `BLOCKED` / غير مثبّتة في Cloud VM | الحد الأدنى لـBlender (`8 GB` RAM) يتجاوز `7.28 GiB` على مضيف المستخدم؛ يُكتفى بـ`Shadow_Ink_Warrior_Phase0.glb` والأصول الإجرائية في Wave 3. |
+| **Android Studio / AVD Emulator** | مستبعد بالسياسة | يخنق `7.28 GiB RAM` ولا يعكس الحرارة/GPU الهاتف الفعلي؛ البديل: هاتف حقيقي عبر `ADB` في المرحلة 7. |
+| **iOS Toolchain (macOS + Xcode)** | `BLOCKED` | يتطلب macOS وحساب وتوقيع Apple؛ خارج نطاق Windows وCloud VM. |
+| **MCPs / إضافات طرف ثالث** | غير مفعّلة (`NOT_INSTALLED`) | لا اعتماد على `godot-mcp` أو `context7` أو `GUT`/`Beehave`/`LimboAI`/`Terrain3D`/`blender-game-assets`؛ جميع أدوات المشروع نقية بـ`GDScript`. |
+| **مكتبة المهارات المخصصة** | **`36` مهارة (`NOT_INSTALLED`)** | محفوظة ومفهرسة في المستودع المستقل `zla318699-sys/SHADOW-INK-ENGINEERING-TOOLKIT` (`CUSTOM-SKILLS/README.md` و`REGISTRIES/activation.json` — `17` مرقّاة + `19` جديدة، وبقيت مهارات المورّدين معطَّلة). |

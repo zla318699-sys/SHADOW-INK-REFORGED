@@ -1,26 +1,29 @@
-# PROGRESS.md — SHADOW INK Live Milestone Tracker
+# متعقّب التقدّم (الخطوات الـ20 — القسم 30) — SHADOW INK: REFORGED
 
-Last Updated: `2026-12-30` (Pass 2 — Final Verified QA & Build State)
-Strict Status Legend: `VERIFIED` | `IMPLEMENTED_UNVERIFIED` | `PARTIAL` | `BLOCKED` | `NOT_STARTED`
+> **الحالة العامة:** اكتملت **شريحة تيراڤين القابلة للعب (`Wave 3 — Phases 1–4`)** على الفرع الخاص `reforged/v2-teravin-slice` باجتياز **`82/82 PASS, 0 FAIL`** واعتماد الصور التسع وفيديو اللعب الفعلي `7.5s`. تقف العملية الآن عند **بوابة المستخدم (الخطوة 14)** قبل أي توسّع للعوالم 2–8 أو بناء حزم التصدير.
+> **الحالات المسموحة فقط:** `VERIFIED` · `IMPLEMENTED_UNVERIFIED` · `PARTIAL` · `BLOCKED` · `NOT_STARTED` · `PENDING_USER_APPROVAL`.
 
-## 1. Subsystem Implementation & Verification Matrix
-| Subsystem | Owner | Key Files (`D:\SHADOW-INK\Game\`) | Final Status | Evidence Summary |
-| --- | --- | --- | --- | --- |
-| **Toolkit, Host & Asset Provenance** | Coordinator / `docs-writer` | `Shadow_Ink_Warrior_Phase0.glb`, `NotoSansArabic.ttf`, Godot `4.8-stable`, JDK `17`, Android SDK `35`/`36` | `VERIFIED` | SHA-256 hashes, local paths, licenses, and `7.28 GiB` host specs confirmed. |
-| **Core Autoloads (6 scripts)** | `core-arch` | `src/core/{event_bus,save_manager,localization_manager,procedural_audio,haptics_manager,quality_manager}.gd` | `VERIFIED` | `0` compile errors; Arabic glyph/RTL, 14 WAV cues, haptics, presets, and SHA-256 atomic save + `.bak` recovery passed automated QA on both renderers. |
-| **Sumi-e Shaders, Sculpted Meshes, 14-Bone DragonRig & VFX Pool** | `art-shaders` | `assets/shaders/*.gdshader` (5), `src/art/{ink_mesh_builder,dragon_rig,ink_vfx_pool}.gd` | `VERIFIED` | Compiled with `0` errors on Vulkan `1.4.367` Mobile & OpenGL `3.3.0` Compatibility; 14-bone `DragonRig` + 5 poses + 5 Vulkan PNG captures verified. |
-| **Warrior, Animator, Shadow, Touch Ink, Camera & Touch HUD** | `player-combat` | `src/player/*.gd`, `src/ink/touch_ink_caster.gd`, `src/camera/third_person_camera.gd`, `src/input/mobile_touch_hud.gd` | `VERIFIED` | Movement, parry/counter, 23-bone GLB poses, Touch Ink projection/bridge snap/Layer-4 barrier interception/expiry verified (`31/31` PASS x2 renderers). |
-| **Enemy FSM, 4 Archetypes, 8 Guardians & Nihilor Bosses** | `enemies-bosses` | `src/enemies/*.gd`, `src/bosses/*.gd` | `VERIFIED` (Code/QA) / `PARTIAL` (Part II `[PROPOSAL]` Sign-Off) | Off-tree `get_tree()` defect fixed (#15/#16) and re-verified `0` errors. Part II Guardians 5/6/8 (`Kalith`, `Morvan`, `Arkos`) remain `[PROPOSAL]` pending user sign-off. |
-| **9 Connected Realms, Single-Realm Streamer, Story & RTL UI** | `worlds-ui` | `src/world/*.gd`, `src/narrative/*.gd`, `src/ui/*.gd` | `VERIFIED` | All 9 realms sequentially streamed/unloaded, healed states, Nihilor Final Bridge Shadow sacrifice, and Arabic RTL UI verified (`40/40` PASS x2 renderers + screenshots). |
-| **Main Integration, Automated QA & Visual Capture** | `qa-builder` | `project.godot`, `main.tscn`, `src/main_game.gd`, `tests/*.gd` (3), `evidence/screenshots/*.png` (5) | `VERIFIED` | **`142/142 PASS` (`0 FAIL`)** across `mobile` & `gl_compatibility`; **5/5** `1280x720` Vulkan screenshots verified. |
-| **Windows Launchers (`Mobile` & `Compatibility`)** | `qa-builder` | `Play-ShadowInk-Mobile.cmd`, `Play-ShadowInk-Compatibility.cmd` | `VERIFIED` | Both launchers smoke-tested (`EXIT_CODE=0`, `evidence\launch-error.log` = `0 bytes`). |
-| **Android Debug APK Export & Signing** | `qa-builder` | `export_presets.cfg`, `builds/android/ShadowInk-v1.0-debug.apk` | `VERIFIED` | `56,593,217 bytes` (`53.97 MiB`), `arm64-v8a` + `armeabi-v7a`, `VIBRATE`-only permission, `0` test leaks, `apksigner` `v2`/`v3` verified (`EXIT_CODE=0`). |
-| **Physical Android Device Runtime** | User + Physical Phone | Real USB Android phone (`adb devices`) | `BLOCKED` | `adb devices` returned empty list; no emulator permitted. Requires user's USB Android phone to install & profile. |
-| **iOS Build & Runtime** | Future (macOS) | macOS + Xcode + Apple signing | `BLOCKED` | Cannot compile/sign iOS on Windows host. |
-| **Persistent Root Documentation (18 files)** | `docs-writer` | `D:\SHADOW-INK\Game\*.md` (18 files) | `VERIFIED` | All 18 persistent markdown files finalized with exact verified Pass 2 QA, screenshot, and APK build evidence. |
+---
 
-## 2. User Decision Gates Preserved (`BUILD-PLAN/approved-plan.md`)
-- **Visual Ink Direction Review:** Ready for user inspection via the 5 verified screenshots in `D:\SHADOW-INK\Game\evidence\screenshots\`.
-- **Part II Guardian Canon Review:** `Kalith`, `Morvan`, `Anivora Warden`, and `Arkos` are explicitly marked `[PROPOSAL]` for user approval or rename.
-- **Physical Phone Acceptance Gate:** Ready for `adb install -r` as soon as a physical Android phone is connected over USB.
-- **Custom App Icon & Release Keystore:** Deferred cleanly until user approval before any public distribution.
+| # | الخطوة (القسم 30) | الحالة | الدليل الفعلي / الملاحظة |
+| --- | --- | --- | --- |
+| **1** | التدقيق الجنائي للمستودع وتطهير الأسرار وحفظ `Baseline` | **`VERIFIED`** | نقل آمن من `D:\SHADOW-INK\Game`، مسح حقول `keystore/*` الستة، `isPrivate: true`، وحفظ `main`/`backup`/`restore-point` عند `ae0529c`. |
+| **2** | النقد البصري القاعدي وقياس أداء `BEFORE` | **`VERIFIED`** | `evidence/before_baseline/` (`01..05` + `baseline_import.log` + `baseline_tests.log` `71/71` + `baseline_metrics.json`). |
+| **3** | مكتبة المهارات والمراجع الفنية والتصميمية | **`VERIFIED`** | 19 مستندًا مرجعيًا مكتملًا في جذر المشروع (+ 3 legacy) ومكتبة 36 مهارة مخصصة منفصلة في `SHADOW-INK-ENGINEERING-TOOLKIT` (`NOT_INSTALLED`). |
+| **4** | تهيئة `Godot 4.8-stable` وإعداد `gl_compatibility` و`QualityManager` | **`PARTIAL`** | `VERIFIED` على السحابة (`4.8.stable.official.6b1d9928d`, `gl_compatibility`, `Low/Balanced/High`)؛ اختبار عتاد Windows الحقيقي (`512 MB UMA`) بانتظار المستخدم. |
+| **5** | منظومة الشيدرات الحبرية الـ7 والأطالس الـ4 بلا `SCREEN_TEXTURE` | **`VERIFIED`** | `assets/textures/*` + `assets/shaders/*` (`ALPHA_SCISSOR`، صفر أخطاء استيراد، خفض `VRAM` إلى `27.0–33.8 MB` مقارنة بـVulkan `94.9–97.5 MB`). |
+| **6** | إعادة تصميم البطل (`23` عظمة + مرفقات نحتية) والظل الحي (8 حالات) | **`VERIFIED`** | `warrior_visual_rig.gd` (نصل القصب + *kasa*)، إخفاء `Shadow_taper`، `06` & `07`، واجتياز `reforged_teravin_quality_test.gd`. |
+| **7** | نظام الأنيميشن الـ21 حالة والكاميرا السينمائية | **`VERIFIED`** | `warrior_animator.gd` (21+ حالة)، `third_person_camera.gd` (5 أوضاع + `camera_shake`)، `82/82 PASS`. |
+| **8** | رسم الحبر العضوي (6 مراحل، 7 استخدامات، `Object Pooling`) | **`VERIFIED`** | `touch_ink_caster.gd`، تقليص مثلثات `03` بنسبة `-52.3%`، إعادة تدوير `StaticBody3D`، مهلة سقوط `0.25s`، و`03-touch-ink-bridge-barrier.png`. |
+| **9** | القتال المعاد تشكيله وعائلات الأعداء الـ6 | **`VERIFIED`** | `Hit-Stop`, `Perfect Parry/Dodge`, `Shadow Fusion`, `Finisher (<=35% HP auto)`, العائلات الست بلا `#0D0D0F`، `31/31` + `11/11 PASS`، ولقطة `09`. |
+| **10** | معيار الجودة: بيئة تيراڤين الحية (7 مناطق مترابطة) | **`VERIFIED`** *(ملاحظات صقل)* | بوابة ريح، شلال، جسر وختم `ink_conduit`، مسلة الصدى، ملاذ سري، جدارية، ساحة أرفان الدائرية (`6` أعمدة)، `MultiMesh` وتيجان صنوبر مقبّبة. |
+| **11** | مواجهة أرفان `2.75m` (3 مراحل + الشفاء) والتنين الحبري (`14` عظمة) | **`PARTIAL`** | أرفان بـ7 تعاويذ ورمح و3 مراحل (`04` و`11/11 PASS`)؛ التنين الحبري مطفي ومقوّس (`05`) مع ملاحظة بصرية صغرى لربط الساق الخلفية (`KI-VIS-01`). |
+| **12** | الواجهات العربية RTL (`01`–`02`+) والتحكم اللمسي المبسط (4 أختام) | **`VERIFIED`** | ديوراما القائمة الحية 62%/38% نظيفة (`01`)، HUD مدمج، `show_fps` مخفي افتراضيًا، 4 أختام + 3 كبسولات واضحة، وحفظ `9` `BUTTON_IDS`. |
+| **13** | الاختبارات الـ82، الصور الـ9، فيديو اللعب `MP4`، ومقاييس `AFTER` | **`PARTIAL`** | **`82/82 PASS`** و`9/9 PNG` و`teravin_reforged_gameplay.mp4` (`7.5s, 225 frames`) و`after_reforged_metrics.json` (`VERIFIED` سحابيًا)؛ القياس الفعلي على Windows `~7GB` وAndroid ما زال معلقًا. |
+| **14** | **بوابة اعتماد المستخدم لشريحة تيراڤين (`Section 32` + تجربة Windows)** | **`PENDING_USER_APPROVAL`** | **محطة توقف إلزامية:** لا تعميم على العوالم 2–8 ولا تصدير ولا دمج PR قبل قرار المستخدم وتجربته الفعلية. |
+| **15** | صقل الملاحظات البصرية الصغرى (`KI-VIS-01..05`) وتطبيق قرارات `DEC-REC` | **`NOT_STARTED`** | ينتظر نتائج تجربة المستخدم في الخطوة 14. |
+| **16** | تعميم معيار تيراڤين على العوالم 2–4 (درازورا، نوكسيل، سيلورا) | **`NOT_STARTED`** | محفوظة دون تعديل بانتظار الخطوة 14. |
+| **17** | استكمال العوالم 5–8 ونيهيلور والمعلّم المقنّع | **`NOT_STARTED`** | التفاصيل غير الكانونية لـ5–8 تبقى `[مقترح — بانتظار اعتماد المستخدم]`. |
+| **18** | اختبارات الانحدار الشاملة ومراجعة التوازن والصوت على العوالم الـ9 | **`NOT_STARTED`** | بعد الخطوتين 16 و17. |
+| **19** | تجهيز Android SDK الرسمي وتصدير واختبار `Windows .exe` و`Android .apk` | **`NOT_STARTED`** | يتطلب إذن تنزيل مستقل، `OpenJDK 17/21+`, ومفتاح توقيع محلي خارج Git. |
+| **20** | القبول النهائي ودمج `main` (بموافقة صريحة من المستخدم فقط) | **`NOT_STARTED`** | ممنوع الدمج التلقائي أو تغيير خصوصية المستودع. |

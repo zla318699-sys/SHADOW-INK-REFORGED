@@ -1,53 +1,73 @@
-# HANDOFF.md — SHADOW INK Project Handoff
+# دليل التسليم والتشغيل الآمن على Windows — SHADOW INK: REFORGED
 
-Last Updated: `2026-12-30` (Pass 2 — Final Verified Handoff)
-Desktop Playable & Automated QA Status: `VERIFIED` (**142/142 PASS**, `0 FAIL`, **5/5** Vulkan screenshots)
-Android Debug APK Export & Signing Status: `VERIFIED` (`53.97 MiB`, `apksigner` `v2`/`v3` valid)
-Physical Android Device Runtime Status: `BLOCKED` (`no USB Android device attached`)
-iOS Build Status: `BLOCKED` (requires macOS + Xcode + Apple signing)
+> **الحالة عند التسليم:** الفرع **`reforged/v2-teravin-slice`** جاهز ومرفوع على المستودع الخاص **`https://github.com/zla318699-sys/SHADOW-INK-REFORGED.git`** (`isPrivate: true`).
+> **الفرع `main` والنسخة الاحتياطية `backup/pre-reforged-main` والوسم `restore-point/pre-reforged-baseline` محفوظة جميعها عند نقطة ما قبل التطوير `ae0529c`.**
+> **لا يُعدَّل مجلد `D:\SHADOW-INK\Game` الأصلي أبدًا — اختبر الفرع الجديد في مجلد منفصل!**
 
-## 1. Verified Paths & Protected Boundaries
-- **Active Game Project:** `D:\SHADOW-INK\Game\`
-- **Verified Android Debug APK:** `D:\SHADOW-INK\Game\builds\android\ShadowInk-v1.0-debug.apk` (`56,593,217 bytes` / `53.97 MiB`, SHA-256 `E1790AEE8080CBA48720F2E2D6305C7BDB5C8FA429354F2E3DDA53C416636D1A`)
-- **Verified Visual Review Screenshots (`1280x720`, Vulkan Forward Mobile):**
-  1. `D:\SHADOW-INK\Game\evidence\screenshots\01-main-menu-arabic-rtl.png` (`661,027 B`) — Arabic RTL Sumi-e main menu on rice paper
-  2. `D:\SHADOW-INK\Game\evidence\screenshots\02-teravin-ink-wash-hud.png` (`893,405 B`) — Teravin ink-wash world, Warrior, Shadow, Mobile Touch HUD
-  3. `D:\SHADOW-INK\Game\evidence\screenshots\03-touch-ink-bridge-barrier.png` (`914,205 B`) — Active Touch Ink Bridge, Barrier, and Shadow anchor
-  4. `D:\SHADOW-INK\Game\evidence\screenshots\04-arvan-boss-encounter.png` (`870,531 B`) — Arvan boss arena, HP bar, wind-scroll fan telegraph
-  5. `D:\SHADOW-INK\Game\evidence\screenshots\05-nihilor-3d-ink-dragon.png` (`882,949 B`) — Nihilor 14-bone 3D serpentine Ink Dragon boss swoop
-- **Engineering Toolkit (Reference Only):** `D:\SHADOW-INK-ENGINEERING-TOOLKIT\SHADOW-INK-ENGINEERING-TOOLKIT-41d3eb1d8e58e95538c55d76c504b04214e70c1b\`
-- **Protected Historical Folders (Untouched):** `D:\SHADOW-INK\Phase-0`, `D:\SHADOW-INK\Phase-1`, `D:\SHADOW-INK\Phase1`
+---
 
-## 2. How to Play Immediately on Windows 11
-- **Primary (Vulkan Forward Mobile):** Double-click or run `D:\SHADOW-INK\Game\Play-ShadowInk-Mobile.cmd` (verified `EXIT_CODE=0`, `0`-byte `evidence\launch-error.log`).
-- **Fallback (OpenGL 3.3 Compatibility):** Double-click or run `D:\SHADOW-INK\Game\Play-ShadowInk-Compatibility.cmd` (verified `EXIT_CODE=0`, `0`-byte `evidence\launch-error.log`).
-- **Recommended Graphics Preset on 740M iGPU:** `Medium` (`0.90` 3D scale, `30 FPS` cap) or `Low` (`0.75` scale).
-- **Controls:** Mobile touch controls work directly via mouse click/drag (`emulate_touch_from_mouse=true`) alongside simultaneous keyboard/mouse dev controls (`WASD`, `Space` jump, `LMB`/`J` light combo, `RMB`/`K` heavy cleave, `L`/`Ctrl` dodge, `Q`/`F` guard/timed parry, `E` shadow ability, `رسم الحبر` toggle to draw Ink Bridges/Barriers).
+## 1. خطوات سحب الفرع وتشغيله بأمان على Windows (دون المساس بنسختك الأصلية)
 
-## 3. How to Install & Test on a Physical Android Phone (Clears `KI-001`)
-1. Enable Developer Options & USB Debugging on a physical Android phone (Android 7.0+ / API 24+, `arm64-v8a` or `armeabi-v7a`) and plug it in via USB.
-2. Confirm authorization:
-   ```powershell
-   & "D:\SHADOW-INK-ENGINEERING-TOOLKIT\SHADOW-INK-ENGINEERING-TOOLKIT-41d3eb1d8e58e95538c55d76c504b04214e70c1b\tools\android-sdk\platform-tools\adb.exe" devices
-   ```
-3. Install the verified signed Debug APK:
-   ```powershell
-   & "D:\SHADOW-INK-ENGINEERING-TOOLKIT\SHADOW-INK-ENGINEERING-TOOLKIT-41d3eb1d8e58e95538c55d76c504b04214e70c1b\tools\android-sdk\platform-tools\adb.exe" install -r "D:\SHADOW-INK\Game\builds\android\ShadowInk-v1.0-debug.apk"
-   ```
-4. Launch **SHADOW INK** (`com.shadowink.game`), verify finger-drawn Ink Bridges/Barriers, Arabic RTL readability, Blovin vibration haptics (`android.permission.VIBRATE`), and 20-minute thermal/FPS behavior on `Medium` preset.
+افتح **PowerShell** ونفّذ الأوامر التالية لسحب الفرع داخل مجلد تجريبي منفصل (`D:\SHADOW-INK\Reforged-Test`):
 
-## 4. How to Re-Run Automated Verification (One Process at a Time!)
 ```powershell
-$GODOT = "D:\SHADOW-INK\Phase-1\Engine\Godot_v4.8-stable_win64_console.exe"
-& $GODOT --headless --path "D:\SHADOW-INK\Game" --rendering-method mobile --script res://tests/vertical_slice_and_systems_test.gd
-& $GODOT --headless --path "D:\SHADOW-INK\Game" --rendering-method gl_compatibility --script res://tests/vertical_slice_and_systems_test.gd
-& $GODOT --headless --path "D:\SHADOW-INK\Game" --rendering-method mobile --script res://tests/nine_realms_and_save_test.gd
-& $GODOT --headless --path "D:\SHADOW-INK\Game" --rendering-method gl_compatibility --script res://tests/nine_realms_and_save_test.gd
+# 1. استنساخ الفرع الجديد فقط في مجلد منفصل تمامًا عن D:\SHADOW-INK\Game
+New-Item -ItemType Directory -Force -Path "D:\SHADOW-INK\Reforged-Test" | Out-Null
+git clone --branch reforged/v2-teravin-slice --single-branch `
+    https://github.com/zla318699-sys/SHADOW-INK-REFORGED.git `
+    "D:\SHADOW-INK\Reforged-Test\SHADOW-INK-REFORGED"
+
+# 2. التحقق من الفرع وعدم وجود ملفات أسرار
+Set-Location "D:\SHADOW-INK\Reforged-Test\SHADOW-INK-REFORGED"
+git status -sb
+git log -n 3 --oneline --decorate
 ```
 
-## 5. Next User Decisions & Follow-Up Backlog
-1. **Visual Sign-Off:** Review the 5 PNGs in `D:\SHADOW-INK\Game\evidence\screenshots\`.
-2. **Part II Guardian Proposals (`[PROPOSAL]`):** Approve or rename `Kalith` (Ignar), `Morvan` (Blovin), `Anivora Warden` (Anivora), and `Arkos` (Mekavor).
-3. **Physical Phone Playtest (`KI-001`):** Run the verified APK on real Android hardware to record device FPS & thermal telemetry.
-4. **Custom Launcher Icon (`KI-008`):** Commission/approve a custom Sumi-e brush-seal `application/config/icon` PNG to replace the default Godot icon before any release.
-5. **Release Keystore & Publishing:** Separate future decision (Google Play release keystore; macOS + Xcode for iOS).
+### طريقة التشغيل (المسار الموصى به لكرت `AMD Radeon 512 MB UMA`)
+- **الخيار أ (الأسرع والأكثر ملاءمة):** انقر نقرًا مزدوجًا على **`Play-ShadowInk-Compatibility.cmd`** (يفرض `--rendering-method gl_compatibility` ويسجل أي خطأ في `evidence\launch-error.log`).
+  > *إن كان `Godot_v4.8-stable_win64.exe` في مسار غير `D:\SHADOW-INK\Phase-1\Engine\`، عدّل السطر `set "GODOT_EXE=..."` داخل الملف أو استخدم الخيار ب.*
+- **الخيار ب (من محرر Godot 4.8):** افتح Godot 4.8 -> `Import` -> اختر `D:\SHADOW-INK\Reforged-Test\SHADOW-INK-REFORGED\project.godot` -> اضغط `F5` (المشروع مضبوط افتراضيًا على `gl_compatibility` و`1280×720`).
+- **مقارنة اختيارية بـVulkan (`mobile`):** شغّل `Play-ShadowInk-Mobile.cmd` فقط لمقارنة الأداء واستهلاك `VRAM` (انتبه: في القياسات السحابية استهلك Vulkan `~2.9×–3.5×` VRAM أكثر).
+
+> [!IMPORTANT]
+> **قاعدة الموارد لجهاز `~7GB RAM`:** أغلق المتصفح والبرامج الثقيلة قبل تشغيل Godot، وحافظ على برنامج ثقيل واحد فقط في كل مرة.
+
+---
+
+## 2. ما يُطلب منك تجربته وتقييمه للبتّ في بوابة الخطوة 14 (`PENDING_USER_APPROVAL`)
+
+1. **الأداء الحقيقي على جهازك (`AMD Radeon 512 MB UMA`):**
+   - فعّل **`إظهار FPS`** من شاشة `الإعدادات` (مخفي افتراضيًا)، وسجّل متوسط `FPS` في القائمة الرئيسية، مدخل تيراڤين، جسر/حاجز الحبر، ومواجهة أرفان على مستويات **`Low` / `Balanced` / `High`**.
+   - راقب `Task Manager > Performance` (`RAM` و`GPU Shared Memory`).
+2. **تجربة اللعب كلاعب (`Section 32`):**
+   - هل القتال، الصد المثالي (`Perfect Parry`)، المراوغة، `Shadow Fusion`، والإجهاز السياقي ممتعة وواضحة الاستجابة؟
+   - هل الجسر والحاجز الحبريان يلتصقان بسلاسة ويمنعان السقوط المفاجئ؟
+   - هل تشعر أن الظل الحي كائن مستقل (شظية تنين) لا أداة جامدة؟
+   - هل أسلوب **`Full 3D Stylized Ink Wash`** وحصرية `#0D0D0F` والصوت البيئي بلا موسيقى يعطيان الإحساس المطلوب؟
+3. **فحص النصوص والواجهات العربية RTL:**
+   - وضوح القائمة الرئيسية **`ظلّ الحبر`**، الختم القرمزي، الـHUD المدمج، وحوارات السرد وسجل القصة.
+4. **مراجعة الملاحظات البصرية الصغرى (`KI-VIS-01..05` في `KNOWN_ISSUES.md`):**
+   - أبلغنا بما تريد إعطاءه أولوية في جولة الصقل (مثل الساق الخلفية للتنين في `01/05`، تداخل زاوية `09`، وتعميق الجدارية والشلال في `08`).
+
+---
+
+## 3. خريطة الأدلة والاختبارات المتاحة داخل هذا المستودع
+
+| المسار | المحتوى |
+| --- | --- |
+| `evidence/before_baseline/` | صور ما قبل التطوير (`01..05`) + `baseline_import.log` + `baseline_tests.log` (`71/71`) + `baseline_metrics.json`. |
+| `evidence/screenshots/` | الصور الـ9 النهائية (`01..09`, `1280×720` RGBA PNG) + `.import`. |
+| `evidence/teravin_reforged_gameplay.mp4` | فيديو لعب فعلي `7.5s` (`225` إطارًا, `30 FPS`, `H.264 yuv420p`, `~3.86 MB`). |
+| `evidence/after_reforged_metrics.json` | قياسات `opengl3` و`vulkan` لـ`01..09` (`Mesa llvmpipe` / `lavapipe`). |
+| `evidence/after_tests.log` / `after_import.log` / `final_import.log` | السجلات الخام لاجتياز **`82/82 PASS, 0 FAIL`** و**`0` أخطاء استيراد**. |
+| `VISUAL_REVIEW.md` · `MOBILE_PERFORMANCE.md` · `TEST_REPORT.md` · `BUILD_REPORT.md` · `KNOWN_ISSUES.md` · `DECISION_LOG.md` · `PROGRESS.md` | تقارير الحوكمة والجودة والتوثيق الكاملة للخطوة 14. |
+
+---
+
+## 4. أمر الاستعادة السريع (للمرجع فقط)
+
+للعودة الفورية لحالة ما قبل `REFORGED` في أي وقت:
+```powershell
+git checkout main    # أو: git checkout restore-point/pre-reforged-baseline
+```
+**لا يتم دمج أي Pull Request ولا تصدير `Windows .exe` / `Android .apk` ولا تعديل العوالم 2–8 إلا بعد قرارك الصريح بعد الخطوة 14.**

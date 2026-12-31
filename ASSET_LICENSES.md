@@ -1,32 +1,26 @@
-# ASSET_LICENSES.md — SHADOW INK Provenance & Third-Party Notices
+# سجل تراخيص الأصول والمصدر — `ASSET_LICENSES.md` (`SHADOW-INK-REFORGED`)
 
-> **Zero-Cost, Zero-Copied-IP Policy:** Every shipped binary, font, model, shader, script, mesh, and audio asset in `D:\SHADOW-INK\Game\` has verified provenance and license clearance below. Unknown licenses block inclusion. Zero music files exist in the project.
+> **سياسة المجانية المطلقة ومنع النسخ:** كل أصل وخط وشيدر ومجسم وكود صوتي داخل `zla318699-sys/SHADOW-INK-REFORGED` أصلي ومجاني 100% أو مرخّص برخصة مفتوحة مدقَّقة. **صفر خدمات مدفوعة، صفر أصول منسوخة من ألعاب أخرى، صفر موسيقى، وصفر ملفات برخصة مجهولة.**
+> **الحالة:** البصمات `SHA-256` وأحجام الملفات المذكورة أدناه متحقق منها برمجيًا (`VERIFIED`)؛ بينما نسخ الأطالس الأربعة داخل `assets/textures/` يُستكمل بواسطة Wave 3 — Phase 2 (`IMPLEMENTED_UNVERIFIED` لمطابقة المسار المستورد بعد Phase 3).
 
-## 1. Shipped Runtime Assets (`D:\SHADOW-INK\Game\`)
-| Asset / Component | Path | License | Provenance & Hash / Verification | Distribution Requirement |
+## 1. الأصول الفعلية داخل مستودع اللعبة (`SHADOW-INK-REFORGED`)
+
+| المعرّف / الأصل | المسار | الرخصة والإسناد | الحجم / البصمة `SHA-256` / التفاصيل الفنية | الحالة |
 | --- | --- | --- | --- | --- |
-| **Shadow Ink Warrior 3D Rig** | `assets/models/Shadow_Ink_Warrior_Phase0.glb` | Original User-Owned Asset (All Rights Reserved by Project Owner) | Original Phase-0 warrior + shadow 23-bone GLB (`303,168` bytes). Verified SHA-256: `14759B58F408DE7AC675D55637894F27CAD124C4944BE6F8703213254D668A66`. | User-owned; no third-party notice needed. |
-| **Noto Sans Arabic Font** | `assets/fonts/NotoSansArabic.ttf` | **SIL Open Font License 1.1 (`SIL OFL-1.1`)** | Official Google Noto Arabic font (`844,676` bytes). Verified SHA-256: `63111B5B2E074DD48CC67692E0A2726D86EE94C1C37FE8598257B7B4E87E869E`. Upstream copy of `OFL.txt` archived in toolkit `LICENSES/upstream/notofonts/arabic/OFL.txt`. | Must include the SIL OFL-1.1 license text and copyright notice in game credits/distribution; font file itself cannot be sold standalone. |
-| **Godot 4.8-stable Engine Runtime & Export Templates** | Exported Windows binary / Android APK runtime (`libgodot_android.so`) | **MIT License** (+ Godot bundled third-party components: FreeType, HarfBuzz, ICU, ENet, zlib, etc.) | Official Godot Engine `4.8-stable` (`https://godotengine.org/license/`). Upstream `LICENSE.txt` archived in toolkit `LICENSES/upstream/godotengine/godot/LICENSE.txt`. | Must include Godot MIT copyright notice and applicable third-party component notices (`Engine.get_license_text()` / credits notice) in any distributed build. |
-| **5 Custom Sumi-e GLSL Shaders** | `assets/shaders/*.gdshader` (`ink_wash_environment`, `dense_black_ink`, `ink_construct`, `stylized_water`, `paper_grain_overlay`) | 100% Original Project Code (Zero-Cost, User-Owned) | Authored specifically for SHADOW INK (`src` / `assets`). | User-owned. |
-| **Procedural 3D Meshes, DragonRig & VFX** | `src/art/ink_mesh_builder.gd`, `src/art/dragon_rig.gd`, `src/art/ink_vfx_pool.gd` | 100% Original Project Code (Zero-Cost, User-Owned) | 100% procedural `SurfaceTool` / `ArrayMesh` / 14-bone `Skeleton3D` geometry and pooled VFX. Zero external mesh packs bundled. | User-owned. |
-| **Procedural Nature & Ink Audio** | `src/core/procedural_audio.gd` | 100% Original Project Code (Zero-Cost, User-Owned) | Synthesizes 14 zero-music 16-bit mono `22050 Hz` PCM `AudioStreamWAV` streams at runtime. Zero external WAV/OGG/MP3 downloads. | User-owned. |
-| **Game Scripts, Worlds, Narrative & UI** | `src/**/*.gd`, `main.tscn`, `project.godot`, `tests/*.gd` | 100% Original Project Code (Zero-Cost, User-Owned) | Authored cleanly from `DESIGN/canon.md` and `BUILD-PLAN/approved-plan.md` with zero IP copying. | User-owned. |
+| **Shadow Ink Warrior 3D Rig** | `assets/models/Shadow_Ink_Warrior_Phase0.glb` | أصل أصلي مملوك للمستخدم (جميع الحقوق محفوظة للمالك) | `303,168 B` — `23` عظمة (`ShadowInkRig`, `Warrior_Skinned`)، استُورد بـ`0` أخطاء (`baseline_import.log`). `SHA-256: 14759b58f408de7ac675d55637894f27cad124c4944be6f8703213254d668a66` | `VERIFIED` |
+| **Noto Sans Arabic Font** | `assets/fonts/NotoSansArabic.ttf` | **`SIL Open Font License 1.1` (`OFL-1.1`)** — يتطلب إرفاق نص الرخصة والإسناد في `Credits`/التوزيع ولا يُباع منفردًا | `844,676 B` — `SHA-256: 63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`؛ نسخة `OFL.txt` محفوظة بمستودع الأدوات | `VERIFIED` |
+| **`ink_wash_lut.png`** | `assets/textures/ink_wash_lut.png` (من `reforged-ink-sandbox/textures/`) | كود توليدي أصلي (`generate_ink_atlases.py`) — مملوك للمستخدم | `7,180 B`, `256×32` `RGBA8`, 4 صفوف غسل سومي-إي (حد أدنى `#2F343A`). `SHA-256: 1d8b0f304b1c0bf0c4dc4633cf22f2c92e3ff8f07b502346620c4c54823c9e54` | `IMPLEMENTED_UNVERIFIED` *(مُتحقَّق بالـsandbox، بانتظار import Phase 3)* |
+| **`parchment_grain_tile.png`** | `assets/textures/parchment_grain_tile.png` | كود توليدي أصلي — مملوك للمستخدم | `158,255 B`, `512×512` `RGBA8`, ألياف *washi* غير ملحومة. `SHA-256: 28ee93e5c2730df7b857525ca669a3093825c96d391834abdf04ce83af15c1e0` | `IMPLEMENTED_UNVERIFIED` |
+| **`dry_brush_atlas.png`** | `assets/textures/dry_brush_atlas.png` | كود توليدي أصلي — مملوك للمستخدم (ختم مثمن أصلي بلا كانجي) | `86,316 B`, `512×512` `RGBA8`, 4 أرباع `Q0–Q3`. `SHA-256: a2cca124fc144defd6a411edacf0e300537ff9750501b511af7957bb70723020` | `IMPLEMENTED_UNVERIFIED` |
+| **`ink_bleed_noise.png`** | `assets/textures/ink_bleed_noise.png` | كود توليدي أصلي — مملوك للمستخدم | `95,209 B`, `256×256` `RGBA8`, قنوات `R/G/B` غير ملحومة. `SHA-256: e4a68281dc91236075617bc71aa49db9c6dc63818e37af106a7fe0ed4ae2e1bd` | `IMPLEMENTED_UNVERIFIED` |
+| **7 Sumi-e Shaders** | `assets/shaders/*.gdshader` (`ink_wash_environment`, `dense_black_ink`, `ink_construct`, `paper_grain_overlay`, `stylized_water`, `stylized_ink_fog`, `brush_slash_vfx`) | كود أصلي 100% — مملوك للمستخدم، مجاني، خالٍ من `SCREEN_TEXTURE`/`DEPTH_TEXTURE` | إجمالي 7 شيدرات متوافقة مع `gl_compatibility` و`mobile` | `IMPLEMENTED_UNVERIFIED` |
+| **المجسمات الإجرائية والأنيميشن والشخصيات** | `src/art/*.gd`, `src/player/warrior_visual_rig.gd`, `shadow_companion.gd`, `src/ink/touch_ink_caster.gd`, `src/world/realm_builder.gd`, `src/bosses/*.gd`, `src/enemies/*.gd` | كود `GDScript` / `SurfaceTool` / `ArrayMesh` أصلي 100% — صفر حزم خارجية مضمّنة | صفر أصول 3D مستوردة من `Quaternius` / `Poly Haven` / `Kenney` حاليًا | `IMPLEMENTED_UNVERIFIED` |
+| **الصوت البيئي الإجرائي (صفر موسيقى)** | `src/core/procedural_audio.gd` | كود توليدي أصلي 100% — مملوك للمستخدم | يولّد 14 بثًا صوتيًا بيئيًا وحبريًا (`16-bit Mono`, `22050 Hz` `AudioStreamWAV`) وقت التشغيل؛ **صفر ملفات موسيقى أو WAV/MP3 خارجية** | `VERIFIED` *(بخط الأساس)* |
+| **محرك Godot runtime** | `Godot 4.8-stable` + قوالب التصدير (عند التوزيع) | **`MIT License`** (+ إشعارات مكونات الطرف الثالث `FreeType`, `HarfBuzz`, `ICU`, `zlib` عبر `Engine.get_license_text()`) | يجب تضمين إشعار Godot `MIT` في `Credits` وأي حزمة موزّعة | `VERIFIED` *(لا حزمة تصدير بعد — `BLOCKED`)* |
 
-## 2. Build & Development Tooling Licenses (Not Redistributed Inside Game Assets)
-> GPL development tools do **not** apply GPL to original game code or assets produced with them; GPL obligations apply only if redistributing the tools themselves.
+## 2. أدوات التطوير والحجر الأمني للمورّدين
 
-| Tool | License | Role |
-| --- | --- | --- |
-| **Godot Engine 4.8-stable Editor** | MIT | Development editor & CLI test/export runner |
-| **Eclipse Temurin JDK 17 (`jdk-17.0.21.1+2`)** | GPL-2.0 with Classpath Exception (OpenJDK) | Keystore signing & Android build tooling (`apksigner`) |
-| **Android SDK (`platforms/android-35`, `platforms/android-36`, `build-tools/35.0.0`, `build-tools/36.1.0`) & Platform Tools (`adb.exe`)** | Android SDK Terms + component-specific licenses | Android APK packaging, `aapt2`/`apksigner` verification, physical USB deployment |
-| **Git for Windows (`2.56.0.windows.2`)** | GPL-2.0-only | Local source control |
-
-## 3. Excluded / Unused Upstream Repositories
-The engineering toolkit holds reference-only license records for `godot-demo-projects`, `GUT`, `godot-jolt`, `Beehave`, `Terrain3D`, `godot_dialogue_manager`, `godot-mcp`, `Poly Haven`, and `Kenney`. **None** of these third-party plugins or external asset packs are bundled into `D:\SHADOW-INK\Game\`.
-
-## 4. Platform Store & iOS Legal Boundaries
-- Local Windows/Android debug builds incur **$0** cost.
-- Commercial store publication (Google Play registration fee, Apple Developer Program annual fee) is outside the zero-cost engineering scope.
-- **iOS Builds (`BLOCKED` on Windows):** Building and code-signing for iOS requires macOS, Xcode, Apple SDK terms, and an Apple Developer certificate; no iOS binary is produced or claimed on this Windows host.
+- **أدوات البناء (لا تُوزَّع داخل أصول اللعبة):** `Godot 4.8-stable` (`MIT`)، `OpenJDK` (`GPL-2.0 with Classpath Exception`)، `Android SDK / ADB` (شروط Android SDK)، `Git` (`GPL-2.0-only`). **رخص أدوات `GPL` لا تمتد إلى كود أو أصول اللعبة الأصلية.**
+- **إضافات وأصول طرف ثالث غير مدمجة:** لا يوجد أي كود أو ملحق من `GUT` أو `godot-jolt` أو `Beehave` أو `LimboAI` أو `Terrain3D` أو `Dialogue Manager` أو `godot-mcp` أو `Quaternius` أو `Poly Haven` أو `Kenney` مدمجًا داخل `SHADOW-INK-REFORGED`. عند استيراد أي أصل `Quaternius` مستقبلًا يجب **فحص كل حزمة فرديًا** لتمييز `CC0` عن `QAL`، وتعبئة مخطط الحقول الـ10 (مع `SHA-256`).
+- **الأمان والخصوصية:** أُزيلت جميع حقول `keystore/*` الستة من `export_presets.cfg` إلى `""`؛ **ممنوع رفع أي `.keystore`/`.jks`/مفتاح/رمز إلى Git**.
+- **حدود المتاجر وiOS:** البناء المحلي مجاني (`$0`)؛ رسوم النشر على Google Play أو Apple Developer خارج النطاق، وبناء iOS **`BLOCKED`** دون macOS/Xcode.
